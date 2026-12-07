@@ -2,15 +2,14 @@
 
 namespace Hybrid\Tools;
 
-use ArgumentCountError;
 use ArrayAccess;
 use Closure;
 use Hybrid\Contracts\Arrayable;
 use Hybrid\Contracts\Jsonable;
 use Hybrid\Tools\Traits\Macroable;
-use InvalidArgumentException;
 use JsonSerializable;
 use Random\Randomizer;
+use SortDirection;
 use Traversable;
 use WeakMap;
 
@@ -79,10 +78,10 @@ class Arr {
      * @throws \InvalidArgumentException
      */
     public static function array( ArrayAccess|array $array, string|int|null $key, ?array $default = null ): array {
-        $value = Arr::get( $array, $key, $default );
+        $value = self::get( $array, $key, $default );
 
         if ( ! is_array( $value ) ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 sprintf( 'Array value for key [%s] must be an array, %s found.', $key, gettype( $value ) )
             );
         }
@@ -96,10 +95,10 @@ class Arr {
      * @throws \InvalidArgumentException
      */
     public static function boolean( ArrayAccess|array $array, string|int|null $key, ?bool $default = null ): bool {
-        $value = Arr::get( $array, $key, $default );
+        $value = self::get( $array, $key, $default );
 
         if ( ! is_bool( $value ) ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 sprintf( 'Array value for key [%s] must be a boolean, %s found.', $key, gettype( $value ) )
             );
         }
@@ -118,7 +117,7 @@ class Arr {
         $results = [];
 
         foreach ( $array as $values ) {
-            if ( $values instanceof Collection ) {
+            if ( $values instanceof Enumerable ) {
                 $results[] = $values->all();
             } elseif ( is_array( $values ) ) {
                 $results[] = $values;
@@ -165,7 +164,7 @@ class Arr {
      *
      * @param array<TKey, TValue> $array
      *
-     * @return array{TKey[], TValue[]}
+     * @return array{array<TKey>, array<TValue>}
      */
     public static function divide( $array ) {
         return [ array_keys( $array ), array_values( $array ) ];
@@ -183,7 +182,7 @@ class Arr {
     public static function dot( $array, $prepend = '', $depth = INF ) {
         $results = [];
 
-        $flatten = function ( $data, $prefix, $currentDepth ) use ( &$results, &$flatten, $depth ): void {
+        $flatten = static function ( $data, $prefix, $currentDepth ) use ( &$results, &$flatten, $depth ): void {
             foreach ( $data as $key => $value ) {
                 $newKey = $prefix . $key;
 
@@ -246,16 +245,14 @@ class Arr {
     public static function exceptValues( $array, $values, $strict = false ) {
         $values = (array) $values;
 
-        return array_filter( $array, function ( $value ) use ( $values, $strict ) {
-            return ! in_array( $value, $values, $strict );
-        } );
+        return array_filter( $array, static fn( $value ) => ! in_array( $value, $values, $strict ) );
     }
 
     /**
      * Determine if the given key exists in the provided array.
      *
-     * @param \ArrayAccess|array $array
-     * @param string|int         $key
+     * @param \ArrayAccess|array    $array
+     * @param string|int|float|null $key
      *
      * @return bool
      */
@@ -305,6 +302,16 @@ class Arr {
             return value( $default );
         }
 
+        if ( $array instanceof Traversable ) {
+            foreach ( $array as $key => $value ) {
+                if ( $callback( $value, $key ) ) {
+                    return $value;
+                }
+            }
+
+            return value( $default );
+        }
+
         $array = static::from( $array );
 
         $key = array_find_key( $array, $callback );
@@ -326,6 +333,12 @@ class Arr {
      * @return TValue|TLastDefault
      */
     public static function last( $array, ?callable $callback = null, $default = null ) {
+        if ( $array === null ) {
+            return value( $default );
+        }
+
+        $array = static::from( $array );
+
         if ( is_null( $callback ) ) {
             return empty( $array ) ? value( $default ) : array_last( $array );
         }
@@ -361,7 +374,7 @@ class Arr {
         $result = [];
 
         foreach ( $array as $item ) {
-            $item = $item instanceof Collection ? $item->all() : $item;
+            $item = $item instanceof Enumerable ? $item->all() : $item;
 
             if ( ! is_array( $item ) ) {
                 $result[] = $item;
@@ -385,10 +398,10 @@ class Arr {
      * @throws \InvalidArgumentException
      */
     public static function float( ArrayAccess|array $array, string|int|null $key, ?float $default = null ): float {
-        $value = Arr::get( $array, $key, $default );
+        $value = self::get( $array, $key, $default );
 
         if ( ! is_float( $value ) ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 sprintf( 'Array value for key [%s] must be a float, %s found.', $key, gettype( $value ) )
             );
         }
@@ -409,11 +422,14 @@ class Arr {
 
         $keys = (array) $keys;
 
-        if ( count( $keys ) === 0 ) {
+        if ( $keys === [] ) {
             return;
         }
 
         foreach ( $keys as $key ) {
+            // clean up before each pass
+            $array = &$original;
+
             // if the exact key exists in the top-level, remove it
             if ( static::exists( $array, $key ) ) {
                 unset( $array[ $key ] );
@@ -422,9 +438,6 @@ class Arr {
             }
 
             $parts = explode( '.', $key );
-
-            // clean up before each pass
-            $array = &$original;
 
             while ( count( $parts ) > 1 ) {
                 $part = array_shift( $parts );
@@ -446,9 +459,9 @@ class Arr {
      * @template TKey of array-key = array-key
      * @template TValue = mixed
      *
-     * @param array<TKey, TValue>|Enumerable<TKey, TValue>|Arrayable<TKey, TValue>|WeakMap<object, TValue>|Traversable<TKey, TValue>|Jsonable|JsonSerializable|object $items
+     * @param array<TKey, TValue>|\Hybrid\Tools\Enumerable<TKey, TValue>|\Hybrid\Contracts\Arrayable<TKey, TValue>|\WeakMap<object, TValue>|\Traversable<TKey, TValue>|\Hybrid\Contracts\Jsonable|\JsonSerializable|object $items
      *
-     * @return ($items is WeakMap ? list<TValue> : array<TKey, TValue>)
+     * @return ($items is \WeakMap ? list<TValue> : array<TKey, TValue>)
      *
      * @throws \InvalidArgumentException
      */
@@ -462,7 +475,7 @@ class Arr {
             $items instanceof Jsonable => json_decode( $items->toJson(), true ),
             $items instanceof JsonSerializable => (array) $items->jsonSerialize(),
             is_object( $items ) => (array) $items,
-            default => throw new InvalidArgumentException( 'Items cannot be represented by a scalar value.' ),
+            default => throw new \InvalidArgumentException( 'Items cannot be represented by a scalar value.' ),
         };
     }
 
@@ -552,20 +565,14 @@ class Arr {
             return false;
         }
 
-        foreach ( $keys as $key ) {
-            if ( ! static::has( $array, $key ) ) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all( $keys, static fn( $key ) => static::has( $array, $key ) );
     }
 
     /**
      * Determine if any of the keys exist in an array using "dot" notation.
      *
      * @param \ArrayAccess|array $array
-     * @param string|array       $keys
+     * @param string|array|null  $keys
      *
      * @return bool
      */
@@ -584,13 +591,7 @@ class Arr {
             return false;
         }
 
-        foreach ( $keys as $key ) {
-            if ( static::has( $array, $key ) ) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any( $keys, static fn( $key ) => static::has( $array, $key ) );
     }
 
     /**
@@ -602,7 +603,17 @@ class Arr {
      * @return bool
      */
     public static function every( $array, callable $callback ) {
-        return array_all( $array, $callback );
+        if ( is_array( $array ) ) {
+            return array_all( $array, $callback );
+        }
+
+        foreach ( $array as $key => $value ) {
+            if ( ! $callback( $value, $key ) ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -614,7 +625,17 @@ class Arr {
      * @return bool
      */
     public static function some( $array, callable $callback ) {
-        return array_any( $array, $callback );
+        if ( is_array( $array ) ) {
+            return array_any( $array, $callback );
+        }
+
+        foreach ( $array as $key => $value ) {
+            if ( $callback( $value, $key ) ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -623,10 +644,10 @@ class Arr {
      * @throws \InvalidArgumentException
      */
     public static function integer( ArrayAccess|array $array, string|int|null $key, ?int $default = null ): int {
-        $value = Arr::get( $array, $key, $default );
+        $value = self::get( $array, $key, $default );
 
         if ( ! is_int( $value ) ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 sprintf( 'Array value for key [%s] must be an integer, %s found.', $key, gettype( $value ) )
             );
         }
@@ -638,8 +659,6 @@ class Arr {
      * Determines if an array is associative.
      *
      * An array is "associative" if it doesn't have sequential numerical keys beginning with zero.
-     *
-     * @param array $array
      *
      * @return ($array is list ? false : true)
      */
@@ -702,13 +721,15 @@ class Arr {
     /**
      * Prepend the key names of an associative array.
      *
-     * @param array  $array
-     * @param string $prependWith
+     * @template TValue
      *
-     * @return array
+     * @param array<TValue> $array
+     * @param string        $prependWith
+     *
+     * @return array<string, TValue>
      */
     public static function prependKeysWith( $array, $prependWith ) {
-        return static::mapWithKeys( $array, fn( $item, $key ) => [ $prependWith . $key => $item ] );
+        return static::mapWithKeys( $array, static fn( $item, $key ) => [ $prependWith . $key => $item ] );
     }
 
     /**
@@ -735,9 +756,7 @@ class Arr {
     public static function onlyValues( $array, $values, $strict = false ) {
         $values = (array) $values;
 
-        return array_filter( $array, function ( $value ) use ( $values, $strict ) {
-            return in_array( $value, $values, $strict );
-        } );
+        return array_filter( $array, static fn( $value ) => in_array( $value, $values, $strict ) );
     }
 
     /**
@@ -751,11 +770,11 @@ class Arr {
     public static function select( $array, $keys ) {
         $keys = static::wrap( $keys );
 
-        return static::map( $array, function ( $item ) use ( $keys ) {
+        return static::map( $array, static function ( $item ) use ( $keys ) {
             $result = [];
 
             foreach ( $keys as $key ) {
-                if ( Arr::accessible( $item ) && Arr::exists( $item, $key ) ) {
+                if ( self::accessible( $item ) && self::exists( $item, $key ) ) {
                     $result[ $key ] = $item[ $key ];
                 } elseif ( is_object( $item ) && isset( $item->{$key} ) ) {
                     $result[ $key ] = $item->{$key};
@@ -825,9 +844,6 @@ class Arr {
     /**
      * Run a map over each of the items in the array.
      *
-     * @param array    $array
-     * @param callable $callback
-     *
      * @return array
      */
     public static function map( array $array, callable $callback ) {
@@ -835,7 +851,7 @@ class Arr {
 
         try {
             $items = array_map( $callback, $array, $keys );
-        } catch ( ArgumentCountError ) {
+        } catch ( \ArgumentCountError ) {
             $items = array_map( $callback, $array );
         }
 
@@ -883,7 +899,7 @@ class Arr {
      * @return array<TKey, TValue>
      */
     public static function mapSpread( array $array, callable $callback ) {
-        return static::map( $array, function ( $chunk, $key ) use ( $callback ) {
+        return static::map( $array, static function ( $chunk, $key ) use ( $callback ) {
             $chunk[] = $key;
 
             return $callback( ...$chunk );
@@ -900,7 +916,7 @@ class Arr {
      * @return array
      */
     public static function prepend( $array, $value, $key = null ) {
-        if ( func_num_args() == 2 ) {
+        if ( func_num_args() === 2 ) {
             array_unshift( $array, $value );
         } else {
             $array = [ $key => $value ] + $array;
@@ -944,7 +960,7 @@ class Arr {
      * @param int|null $number
      * @param bool     $preserveKeys
      *
-     * @return mixed
+     * @return ($number is null ? mixed : array)
      *
      * @throws \InvalidArgumentException
      */
@@ -954,7 +970,7 @@ class Arr {
         $count = count( $array );
 
         if ( $requested > $count ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 "You requested {$requested} items, but there are only {$count} items available."
             );
         }
@@ -963,7 +979,7 @@ class Arr {
             return is_null( $number ) ? null : [];
         }
 
-        $keys = ( new Randomizer )->pickArrayKeys( $array, $requested );
+        $keys = ( new Randomizer() )->pickArrayKeys( $array, $requested );
 
         if ( is_null( $number ) ) {
             return $array[ $keys[0] ];
@@ -1027,11 +1043,9 @@ class Arr {
     /**
      * Push an item into an array using "dot" notation.
      *
-     * @param \ArrayAccess|array $array
-     * @param string|int|null    $key
-     * @param mixed              $values
+     * @phpstan-return ($array is array ? array : \ArrayAccess|array)
      */
-    public static function push( ArrayAccess|array &$array, string|int|null $key, mixed ...$values ): array {
+    public static function push( ArrayAccess|array &$array, string|int|null $key, mixed ...$values ): ArrayAccess|array {
         $target = static::array( $array, $key, [] );
 
         array_push( $target, ...$values );
@@ -1047,7 +1061,7 @@ class Arr {
      * @return array
      */
     public static function shuffle( $array ) {
-        return ( new Randomizer )->shuffleArray( $array );
+        return ( new Randomizer() )->shuffleArray( $array );
     }
 
     /**
@@ -1067,11 +1081,11 @@ class Arr {
         $count = count( $array );
 
         if ( 0 === $count ) {
-            throw new ItemNotFoundException;
+            throw new \Hybrid\Tools\ItemNotFoundException();
         }
 
         if ( 1 < $count ) {
-            throw new MultipleItemsFoundException( $count );
+            throw new \Hybrid\Tools\MultipleItemsFoundException( $count );
         }
 
         return static::first( $array );
@@ -1083,9 +1097,12 @@ class Arr {
      * @template TKey of array-key
      * @template TValue
      *
-     * @param iterable<TKey, TValue>                                                                          $array
-     * @param callable|string|null|array<int, (callable(TValue, TValue): -1|0|1)|array{string, 'asc'|'desc'}> $callback
+     * @param iterable<TKey, TValue>                                                                                         $array
+     * @param callable|string|array<int, (callable(TValue, TValue): -1|0|1)|array{string, \SortDirection|'asc'|'desc'}>|null $callback
+     * @param iterable<TKey, TValue>                                                                                         $array
+     * @param callable|string|array<int, (callable(TValue, TValue): -1|0|1)|array{string, 'asc'|'desc'}>|null                $callback
      *
+     * @return array<TKey, TValue>
      * @return array<TKey, TValue>
      */
     public static function sort( $array, $callback = null ) {
@@ -1099,7 +1116,7 @@ class Arr {
      * @template TValue
      *
      * @param iterable<TKey, TValue>                                                                          $array
-     * @param callable|string|null|array<int, (callable(TValue, TValue): -1|0|1)|array{string, 'asc'|'desc'}> $callback
+     * @param callable|string|array<int, (callable(TValue, TValue): -1|0|1)|array{string, 'asc'|'desc'}>|null $callback
      *
      * @return array<TKey, TValue>
      */
@@ -1113,10 +1130,14 @@ class Arr {
      * @template TKey of array-key
      * @template TValue
      *
-     * @param array<TKey, TValue>                                                                               $array
-     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE> $options
-     * @param bool                                                                                              $descending
+     * @param array<TKey, TValue>                                                                                                                                                                   $array
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
+     * @param \SortDirection|bool                                                                                                                                                                   $descending
+     * @param array<TKey, TValue>                                                                                                                                                                   $array
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
+     * @param bool                                                                                                                                                                                  $descending
      *
+     * @return array<TKey, TValue>
      * @return array<TKey, TValue>
      */
     public static function sortRecursive( $array, $options = SORT_REGULAR, $descending = false ) {
@@ -1127,13 +1148,15 @@ class Arr {
         }
 
         if ( ! array_is_list( $array ) ) {
-            $descending
-                ? krsort( $array, $options )
-                : ksort( $array, $options );
+            match ( $descending ) {
+                false, SortDirection::Ascending => ksort( $array, $options ),
+                true, SortDirection::Descending => krsort( $array, $options ),
+            };
         } else {
-            $descending
-                ? rsort( $array, $options )
-                : sort( $array, $options );
+            match ( $descending ) {
+                false, SortDirection::Ascending => sort( $array, $options ),
+                true, SortDirection::Descending => rsort( $array, $options ),
+            };
         }
 
         return $array;
@@ -1145,14 +1168,14 @@ class Arr {
      * @template TKey of array-key
      * @template TValue
      *
-     * @param array<TKey, TValue>                                                                               $array
-     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE> $options
-     * @param int                                                                                               $options
+     * @param array<TKey, TValue>                                                                                                                                                                   $array
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
+     * @param int                                                                                                                                                                                   $options
      *
      * @return array<TKey, TValue>
      */
     public static function sortRecursiveDesc( $array, $options = SORT_REGULAR ) {
-        return static::sortRecursive( $array, $options, true );
+        return static::sortRecursive( $array, $options, SortDirection::Descending );
     }
 
     /**
@@ -1161,10 +1184,10 @@ class Arr {
      * @throws \InvalidArgumentException
      */
     public static function string( ArrayAccess|array $array, string|int|null $key, ?string $default = null ): string {
-        $value = Arr::get( $array, $key, $default );
+        $value = self::get( $array, $key, $default );
 
         if ( ! is_string( $value ) ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 sprintf( 'Array value for key [%s] must be a string, %s found.', $key, gettype( $value ) )
             );
         }
@@ -1245,7 +1268,7 @@ class Arr {
      * @return array<TKey, TValue>
      */
     public static function reject( $array, callable $callback ) {
-        return static::where( $array, fn( $value, $key ) => ! $callback( $value, $key ) );
+        return static::where( $array, static fn( $value, $key ) => ! $callback( $value, $key ) );
     }
 
     /**
@@ -1277,12 +1300,15 @@ class Arr {
     /**
      * Filter items where the value is not null.
      *
-     * @param array $array
+     * @template TKey of array-key
+     * @template TValue
      *
-     * @return array
+     * @param array<TKey, TValue|null> $array
+     *
+     * @return array<TKey, TValue>
      */
     public static function whereNotNull( $array ) {
-        return static::where( $array, fn( $value ) => ! is_null( $value ) );
+        return static::where( $array, static fn( $value ) => ! is_null( $value ) );
     }
 
     /**
@@ -1302,4 +1328,5 @@ class Arr {
 
         return is_array( $value ) ? $value : [ $value ];
     }
+
 }

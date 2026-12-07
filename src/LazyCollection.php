@@ -11,10 +11,11 @@ use Generator;
 use Hybrid\Contracts\CanBeEscapedWhenCastToString;
 use Hybrid\Tools\Traits\EnumeratesValues;
 use Hybrid\Tools\Traits\Macroable;
-use InvalidArgumentException;
 use IteratorAggregate;
+use Override;
 use stdClass;
 use Traversable;
+use UnitEnum;
 
 /**
  * @template TKey of array-key
@@ -38,7 +39,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Create a new lazy collection instance.
      *
-     * @param \Hybrid\Contracts\Arrayable<TKey, TValue>|iterable<TKey, TValue>|\Closure(): \Generator<TKey, TValue, mixed, void>|self<TKey, TValue>|array<TKey, TValue>|null $source
+     * @param \Hybrid\Contracts\Arrayable<TKey, TValue>|iterable<TKey, TValue>|(\Closure(): \Generator<TKey, TValue, mixed, void>)|self<TKey, TValue>|array<TKey, TValue>|null $source
+     *
+     * @throws \InvalidArgumentException
      */
     public function __construct( $source = null ) {
         if ( $source instanceof Closure || $source instanceof self ) {
@@ -46,12 +49,23 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         } elseif ( is_null( $source ) ) {
             $this->source = static::empty();
         } elseif ( $source instanceof Generator ) {
-            throw new InvalidArgumentException(
+            throw new \InvalidArgumentException(
                 'Generators should not be passed directly to LazyCollection. Instead, pass a generator function.'
             );
         } else {
             $this->source = $this->getArrayableItems( $source );
         }
+    }
+
+    /**
+     * Create a new instance of the collection.
+     *
+     * @param \Hybrid\Contracts\Arrayable<TKey, TValue>|iterable<TKey, TValue>|(\Closure(): \Generator<TKey, TValue, mixed, void>)|self<TKey, TValue>|array<TKey, TValue>|null $items
+     *
+     * @return static
+     */
+    protected function newInstance( $items = [] ) {
+        return new static( $items );
     }
 
     /**
@@ -64,8 +78,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      *
      * @return static<TMakeKey, TMakeValue>
      */
-    public static function make( $items = [] ) {
-        return new static( $items );
+    public static function make( $items = [], ...$args ) {
+        return new static( $items, ...$args );
     }
 
     /**
@@ -75,16 +89,16 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      * @param int $to
      * @param int $step
      *
-     * @return ($step is zero ? never : static<int, int>)
+     * @return ($step is 0 ? never : static<int, int>)
      *
      * @throws \InvalidArgumentException
      */
-    public static function range( $from, $to, $step = 1 ) {
-        if ( 0 == $step ) {
-            throw new InvalidArgumentException( 'Step value cannot be zero.' );
+    public static function range( $from, $to, $step = 1, ...$args ) {
+        if ( $step === 0 ) {
+            throw new \InvalidArgumentException( 'Step value cannot be zero.' );
         }
 
-        return new static( function () use ( $from, $to, $step ) {
+        return new static( static function () use ( $from, $to, $step ) {
             if ( $from <= $to ) {
                 for ( ; $from <= $to; $from += abs( $step ) ) {
                     yield $from;
@@ -131,7 +145,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
 
         $cache = [];
 
-        return new static( function () use ( $iterator, &$iteratorIndex, &$cache ) {
+        return new static( static function () use ( $iterator, &$iteratorIndex, &$cache ) {
             for ( $index = 0; true; $index++ ) {
                 if ( array_key_exists( $index, $cache ) ) {
                     yield $cache[ $index ][0] => $cache[ $index ][1];
@@ -223,7 +237,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     public function contains( $key, $operator = null, $value = null ) {
         if ( func_num_args() === 1 && $this->useAsCallable( $key ) ) {
-            $placeholder = new stdClass;
+            $placeholder = new stdClass();
 
             /** @var callable $key */
             return $this->first( $key, $placeholder ) !== $placeholder;
@@ -233,7 +247,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             $needle = $key;
 
             foreach ( $this as $value ) {
-                if ( $value == $needle ) {
+                if ( $value === $needle ) {
                     return true;
                 }
             }
@@ -254,11 +268,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     public function containsStrict( $key, $value = null ) {
         if ( func_num_args() === 2 ) {
-            return $this->contains( fn( $item ) => data_get( $item, $key ) === $value );
+            return $this->contains( static fn( $item ) => data_get( $item, $key ) === $value );
         }
 
         if ( $this->useAsCallable( $key ) ) {
-            return ! is_null( $this->first( $key ) );
+            $placeholder = new stdClass();
+
+            return $this->first( $key, $placeholder ) !== $placeholder;
         }
 
         foreach ( $this as $item ) {
@@ -299,18 +315,15 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function crossJoin( ...$arrays ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
 
     /**
-     * Count the number of items in the collection by a field or using a callback.
-     *
-     * @param (callable(TValue, TKey): array-key)|string|null $countBy
-     *
-     * @return static<array-key, int>
+     * {@inheritDoc}
      */
+    #[Override]
     public function countBy( $countBy = null ) {
         $countBy = is_null( $countBy )
             ? $this->identity()
@@ -336,7 +349,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function diff( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -344,7 +357,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function diffUsing( $items, callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -352,7 +365,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function diffAssoc( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -360,7 +373,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function diffAssocUsing( $items, callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -368,7 +381,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function diffKeys( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -376,7 +389,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function diffKeysUsing( $items, callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -384,7 +397,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function duplicates( $callback = null, $strict = false ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -392,7 +405,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function duplicatesStrict( $callback = null ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -400,7 +413,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function except( $keys ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -414,7 +427,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     public function filter( ?callable $callback = null ) {
         if ( is_null( $callback ) ) {
-            $callback = fn( $value ) => (bool) $value;
+            $callback = static fn( $value ) => (bool) $value;
         }
 
         return new static( function () use ( $callback ) {
@@ -429,12 +442,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Get the first item from the enumerable passing the given truth test.
      *
-     * @template TFirstDefault
+     * @param (callable(TValue, TKey): bool)|null                                   $callback
+     * @param \Hybrid\Tools\TFirstDefault|(\Closure(): \Hybrid\Tools\TFirstDefault) $default
      *
-     * @param (callable(TValue): bool)|null             $callback
-     * @param TFirstDefault|(\Closure(): TFirstDefault) $default
-     *
-     * @return TValue|TFirstDefault
+     * @return TValue|\Hybrid\Tools\TFirstDefault
      */
     public function first( ?callable $callback = null, $default = null ) {
         $iterator = $this->getIterator();
@@ -487,7 +498,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     public function flip() {
         return new static( function () {
             foreach ( $this as $key => $value ) {
-                yield $value => $key;
+                if ( is_string( $value ) || is_int( $value ) ) {
+                    yield $value => $key;
+                }
             }
         } );
     }
@@ -508,7 +521,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         }
 
         foreach ( $this as $outerKey => $outerValue ) {
-            if ( $outerKey == $key ) {
+            if ( $outerKey === $key ) {
                 return $outerValue;
             }
         }
@@ -518,32 +531,16 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
 
     /**
      * {@inheritDoc}
-     *
-     * @template TGroupKey of array-key|\UnitEnum|\Stringable
-     *
-     * @param (callable(TValue, TKey): TGroupKey)|array|string $groupBy
-     *
-     * @return static<
-     *  ($groupBy is (array|string)
-     *      ? array-key
-     *      : (TGroupKey is \UnitEnum ? array-key : (TGroupKey is \Stringable ? string : TGroupKey))),
-     *  static<($preserveKeys is true ? TKey : int), ($groupBy is array ? mixed : TValue)>
-     * >
      */
-    #[\Override]
+    #[Override]
     public function groupBy( $groupBy, $preserveKeys = false ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
 
     /**
-     * Key an associative array by a field or using a callback.
-     *
-     * @template TNewKey of array-key|\UnitEnum
-     *
-     * @param (callable(TValue, TKey): TNewKey)|array|string $keyBy
-     *
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is \UnitEnum ? array-key : TNewKey)), TValue>
+     * {@inheritDoc}
      */
+    #[Override]
     public function keyBy( $keyBy ) {
         return new static( function () use ( $keyBy ) {
             $keyBy = $this->valueRetriever( $keyBy );
@@ -551,7 +548,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             foreach ( $this as $key => $item ) {
                 $resolvedKey = $keyBy( $item, $key );
 
-                if ( is_object( $resolvedKey ) ) {
+                if ( $resolvedKey instanceof UnitEnum ) {
+                    $resolvedKey = enum_value( $resolvedKey );
+                }
+
+                if ( is_object( $resolvedKey ) || is_null( $resolvedKey ) ) {
                     $resolvedKey = (string) $resolvedKey;
                 }
 
@@ -568,11 +569,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      * @return bool
      */
     public function has( $key ) {
-        $keys  = array_flip( is_array( $key ) ? $key : func_get_args() );
-        $count = count( $keys );
+        $keys = array_flip( is_array( $key ) ? $key : func_get_args() );
 
         foreach ( $this as $key => $value ) {
-            if ( array_key_exists( $key, $keys ) && 0 == --$count ) {
+            unset( $keys[ $key ] );
+
+            if ( empty( $keys ) ) {
                 return true;
             }
         }
@@ -614,7 +616,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function intersect( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -622,7 +624,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function intersectUsing( $items, callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -630,7 +632,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function intersectAssoc( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -638,7 +640,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function intersectAssocUsing( $items, callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -646,7 +648,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function intersectByKeys( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -716,7 +718,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      * @return TValue|TLastDefault
      */
     public function last( ?callable $callback = null, $default = null ) {
-        $needle = $placeholder = new stdClass;
+        $needle = $placeholder = new stdClass();
 
         foreach ( $this as $key => $value ) {
             if ( is_null( $callback ) || $callback( $value, $key ) ) {
@@ -730,8 +732,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Get the values of a given key.
      *
-     * @param string|array<array-key, string> $value
-     * @param string|null                     $key
+     * @param \Closure|string|int|array<array-key, string>|null $value
+     * @param \Closure|string|null                              $key
      *
      * @return static<array-key, mixed>
      */
@@ -781,7 +783,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function mapToDictionary( callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -809,7 +811,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function merge( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -817,15 +819,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function mergeRecursive( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
 
     /**
      * Multiply the items in the collection by the multiplier.
-     *
-     * @param int $multiplier
      *
      * @return static
      */
@@ -850,9 +850,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
 
             foreach ( $this as $key ) {
                 if ( ! $values->valid() ) {
-                    trigger_error( $errorMessage, E_USER_WARNING );
-
-                    break;
+                    throw new \ValueError( $errorMessage );
                 }
 
                 yield $key => $values->current();
@@ -861,7 +859,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             }
 
             if ( $values->valid() ) {
-                trigger_error( $errorMessage, E_USER_WARNING );
+                throw new \ValueError( $errorMessage );
             }
         } );
     }
@@ -869,7 +867,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function union( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -886,7 +884,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     public function nth( $step, $offset = 0 ) {
         if ( 1 > $step ) {
-            throw new InvalidArgumentException( 'Step value must be at least 1.' );
+            throw new \InvalidArgumentException( 'Step value must be at least 1.' );
         }
 
         return new static( function () use ( $step, $offset ) {
@@ -905,7 +903,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Get the items with the specified keys.
      *
-     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string $keys
+     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string|null $keys
      *
      * @return static
      */
@@ -940,7 +938,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Select specific values from the items within the collection.
      *
-     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string $keys
+     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string|null $keys
      *
      * @return static
      */
@@ -995,7 +993,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      * @param int|null $number
      * @param bool     $preserveKeys
      *
-     * @return static<int, TValue>|TValue
+     * @return ($number is null ? TValue : static<int, TValue>)
      *
      * @throws \InvalidArgumentException
      */
@@ -1035,7 +1033,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function replaceRecursive( $items ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1043,7 +1041,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function reverse() {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1060,9 +1058,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         /** @var (callable(TValue,TKey): bool) $predicate */
         $predicate = $this->useAsCallable( $value )
             ? $value
-            : function ( $item ) use ( $value, $strict ) {
-                return $strict ? $item === $value : $item == $value;
-            };
+            : static fn( $item ) => $strict ? $item === $value : $item === $value;
 
         foreach ( $this as $key => $item ) {
             if ( $predicate( $item, $key ) ) {
@@ -1087,9 +1083,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         /** @var (callable(TValue,TKey): bool) $predicate */
         $predicate = $this->useAsCallable( $value )
             ? $value
-            : function ( $item ) use ( $value, $strict ) {
-                return $strict ? $item === $value : $item == $value;
-            };
+            : static fn( $item ) => $strict ? $item === $value : $item === $value;
 
         foreach ( $this as $key => $item ) {
             if ( $predicate( $item, $key ) ) {
@@ -1116,9 +1110,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         /** @var (callable(TValue,TKey): bool) $predicate */
         $predicate = $this->useAsCallable( $value )
             ? $value
-            : function ( $item ) use ( $value, $strict ) {
-                return $strict ? $item === $value : $item == $value;
-            };
+            : static fn( $item ) => $strict ? $item === $value : $item === $value;
 
         foreach ( $this as $key => $item ) {
             if ( $found ) {
@@ -1136,7 +1128,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function shuffle() {
         return $this->passthru( __FUNCTION__, [] );
     }
@@ -1153,9 +1145,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     public function sliding( $size = 2, $step = 1 ) {
         if ( 1 > $size ) {
-            throw new InvalidArgumentException( 'Size value must be at least 1.' );
-        } elseif ( 1 > $step ) {
-            throw new InvalidArgumentException( 'Step value must be at least 1.' );
+            throw new \InvalidArgumentException( 'Size value must be at least 1.' );
+        }
+
+        if ( 1 > $step ) {
+            throw new \InvalidArgumentException( 'Step value must be at least 1.' );
         }
 
         return new static( function () use ( $size, $step ) {
@@ -1166,8 +1160,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             while ( $iterator->valid() ) {
                 $chunk[ $iterator->key() ] = $iterator->current();
 
-                if ( count( $chunk ) == $size ) {
-                    yield ( new static( $chunk ) )->tap( function () use ( &$chunk, $step ) {
+                if ( count( $chunk ) === $size ) {
+                    yield ( new static( $chunk ) )->tap( static function () use ( &$chunk, $step ) {
                         $chunk = array_slice( $chunk, $step, null, true );
                     } );
 
@@ -1252,7 +1246,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function slice( $offset, $length = null ) {
         if ( 0 > $offset || 0 > $length ) {
             return $this->passthru( __FUNCTION__, func_get_args() );
@@ -1268,10 +1262,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      *
      * @throws \InvalidArgumentException
      */
-    #[\Override]
+    #[Override]
     public function split( $numberOfGroups ) {
         if ( 1 > $numberOfGroups ) {
-            throw new InvalidArgumentException( 'Number of groups must be at least 1.' );
+            throw new \InvalidArgumentException( 'Number of groups must be at least 1.' );
         }
 
         return $this->passthru( __FUNCTION__, func_get_args() );
@@ -1295,7 +1289,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             : $key;
 
         return $this
-            ->unless( null == $filter )
+            ->unless( null === $filter )
             ->filter( $filter )
             ->take( 2 )
             ->collect()
@@ -1315,7 +1309,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             : $key;
 
         return $this
-            ->unless( null == $filter )
+            ->unless( null === $filter )
             ->filter( $filter )
             ->take( 2 )
             ->count() === 1;
@@ -1338,7 +1332,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             : $key;
 
         return $this
-            ->unless( null == $filter )
+            ->unless( null === $filter )
             ->filter( $filter )
             ->take( 1 )
             ->collect()
@@ -1359,8 +1353,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         }
 
         $add = match ( $preserveKeys ) {
-            true => fn( array &$chunk, Traversable $iterator ) => $chunk[ $iterator->key() ] = $iterator->current(),
-            false => fn( array &$chunk, Traversable $iterator ) => $chunk[] = $iterator->current(),
+            true => static fn( array &$chunk, Traversable $iterator ) => $chunk[ $iterator->key() ] = $iterator->current(),
+            false => static fn( array &$chunk, Traversable $iterator ) => $chunk[] = $iterator->current(),
         };
 
         return new static( function () use ( $size, $add ) {
@@ -1401,7 +1395,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     public function splitIn( $numberOfGroups ) {
         if ( 1 > $numberOfGroups ) {
-            throw new InvalidArgumentException( 'Number of groups must be at least 1.' );
+            throw new \InvalidArgumentException( 'Number of groups must be at least 1.' );
         }
 
         return $this->chunk( (int) ceil( $this->count() / $numberOfGroups ) );
@@ -1418,7 +1412,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         return new static( function () use ( $callback ) {
             $iterator = $this->getIterator();
 
-            $chunk = new Collection;
+            $chunk = new Collection();
 
             if ( $iterator->valid() ) {
                 $chunk[ $iterator->key() ] = $iterator->current();
@@ -1430,7 +1424,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
                 if ( ! $callback( $iterator->current(), $iterator->key(), $chunk ) ) {
                     yield new static( $chunk );
 
-                    $chunk = new Collection;
+                    $chunk = new Collection();
                 }
 
                 $chunk[ $iterator->key() ] = $iterator->current();
@@ -1447,7 +1441,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sort( $callback = null ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1455,7 +1449,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sortDesc( $options = SORT_REGULAR ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1463,7 +1457,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sortBy( $callback, $options = SORT_REGULAR, $descending = false ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1471,7 +1465,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sortByDesc( $callback, $options = SORT_REGULAR ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1479,7 +1473,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sortKeys( $options = SORT_REGULAR, $descending = false ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1487,7 +1481,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sortKeysDesc( $options = SORT_REGULAR ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1495,7 +1489,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function sortKeysUsing( callable $callback ) {
         return $this->passthru( __FUNCTION__, func_get_args() );
     }
@@ -1519,8 +1513,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
                     $position                = ( $position + 1 ) % $limit;
                 }
 
-                for ( $i = 0, $end = min( $limit, count( $ringBuffer ) ); $i < $end; $i++ ) {
-                    $pointer = ( $position + $i ) % $limit;
+                $ringBufferCount = count( $ringBuffer );
+
+                for ( $i = 0, $end = min( $limit, $ringBufferCount ); $i < $end; $i++ ) {
+                    $pointer = $ringBufferCount < $limit ? $i : ( $position + $i ) % $limit;
                     yield $ringBuffer[ $pointer ][0] => $ringBuffer[ $pointer ][1];
                 }
             } );
@@ -1568,7 +1564,6 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Take items in the collection until a given point in time, with an optional callback on timeout.
      *
-     * @param \DateTimeInterface                           $timeout
      * @param callable(TValue|null, TKey|null): mixed|null $callback
      *
      * @return static<TKey, TValue>
@@ -1610,7 +1605,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
         /** @var callable(TValue, TKey): bool $callback */
         $callback = $this->useAsCallable( $value ) ? $value : $this->equality( $value );
 
-        return $this->takeUntil( fn( $item, $key ) => ! $callback( $item, $key ) );
+        return $this->takeUntil( static fn( $item, $key ) => ! $callback( $item, $key ) );
     }
 
     /**
@@ -1665,7 +1660,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function undot() {
         return $this->passthru( __FUNCTION__, [] );
     }
@@ -1721,7 +1716,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             foreach ( $this as $key => $value ) {
                 $now = $this->now();
 
-                if ( ( $now - $start ) >= $seconds ) {
+                if ( $now - $start >= $seconds ) {
                     $callback();
 
                     $start = $now;
@@ -1736,7 +1731,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      * Get the total seconds from the given interval.
      */
     protected function intervalSeconds( DateInterval $interval ): int {
-        $start = new DateTimeImmutable;
+        $start = new DateTimeImmutable();
 
         return $start->add( $interval )->getTimestamp() - $start->getTimestamp();
     }
@@ -1772,7 +1767,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * {@inheritDoc}
      */
-    #[\Override]
+    #[Override]
     public function pad( $size, $value ) {
         if ( 0 > $size ) {
             return $this->passthru( __FUNCTION__, func_get_args() );
@@ -1846,10 +1841,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     /**
      * Explode the "value" and "key" arguments passed to "pluck".
      *
-     * @param string|array<string>      $value
-     * @param string|array<string>|null $key
+     * @param \Closure|string|int|array<string>|null $value
+     * @param \Closure|string|array<string>|null     $key
      *
-     * @return array{array<string>,array<string>|null}
+     * @return array{\Closure|array<string>|int|null, \Closure|array<string>|null}
      */
     protected function explodePluckParameters( $value, $key ) {
         $value = is_string( $value ) ? explode( '.', $value ) : $value;
@@ -1880,7 +1875,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
      */
     protected function now() {
         return class_exists( Carbon::class )
-            ? Carbon::now()->timestamp
+            ? Carbon::now()->getTimestamp()
             : time();
     }
 
@@ -1892,7 +1887,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
     protected function preciseNow() {
         return class_exists( Carbon::class )
             ? Carbon::now()->getPreciseTimestamp()
-            : microtime( true ) * 1_000_000;
+            : microtime( true ) * 1000000;
     }
 
     /**
@@ -1909,4 +1904,5 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable {
             ? Sleep::usleep( $microseconds )
             : usleep( $microseconds );
     }
+
 }

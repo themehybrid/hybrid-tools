@@ -3,35 +3,33 @@
 namespace Hybrid\Tools;
 
 /**
- * @template TKey of array-key
+ * @template TMethod of string
+ * @template TValue
+ * @template TCollection of \Hybrid\Tools\Enumerable<array-key, TValue>
  *
- * @template-covariant TValue
- *
- * @mixin \Hybrid\Tools\Enumerable<TKey, TValue>
  * @mixin TValue
  */
 class HigherOrderCollectionProxy {
+
     /**
      * The collection being operated on.
      *
-     * @var \Hybrid\Tools\Enumerable
+     * @var TCollection
      */
     protected $collection;
 
     /**
      * The method being proxied.
      *
-     * @var string
+     * @var TMethod
      */
     protected $method;
 
     /**
      * Create a new proxy instance.
      *
-     * @param \Hybrid\Tools\Enumerable $collection
-     * @param string                   $method
-     *
-     * @return void
+     * @param TCollection $collection
+     * @param TMethod     $method
      */
     public function __construct( Enumerable $collection, $method ) {
         $this->method     = $method;
@@ -46,9 +44,7 @@ class HigherOrderCollectionProxy {
      * @return mixed
      */
     public function __get( $key ) {
-        return $this->collection->{$this->method}( function ( $value ) use ( $key ) {
-            return is_array( $value ) ? $value[ $key ] : $value->{$key};
-        } );
+        return $this->collection->{$this->method}( static fn( $value ) => is_array( $value ) ? $value[ $key ] : $value->{$key} );
     }
 
     /**
@@ -60,10 +56,9 @@ class HigherOrderCollectionProxy {
      * @return mixed
      */
     public function __call( $method, $parameters ) {
-        return $this->collection->{$this->method}( function ( $value ) use ( $method, $parameters ) {
-            return is_string( $value )
+        return $this->collection->{$this->method}( static fn( $value ) => is_string( $value )
                 ? $value::{$method}( ...$parameters )
-                : $value->{$method}( ...$parameters );
-        } );
+        : $value->{$method}( ...$parameters ) );
     }
+
 }

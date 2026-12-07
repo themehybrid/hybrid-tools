@@ -115,9 +115,9 @@ class Env {
     /**
      * Write an array of key-value pairs to the environment file.
      *
-     * @param array  $variables
-     * @param string $pathToFile
-     * @param bool   $overwrite
+     * @param array<string, mixed> $variables
+     * @param string               $pathToFile
+     * @param bool                 $overwrite
      *
      * @throws \RuntimeException
      * @throws \Hybrid\Contracts\Filesystem\FileNotFoundException
@@ -167,10 +167,12 @@ class Env {
     /**
      * Add a variable to the environment file contents.
      *
-     * @param string $key
-     * @param mixed  $value
-     * @param array  $envLines
-     * @param bool   $overwrite
+     * @param string             $key
+     * @param mixed              $value
+     * @param array<int, string> $envLines
+     * @param bool               $overwrite
+     *
+     * @return array<int, string>
      */
     protected static function addVariableToEnvContents(
         string $key,
@@ -181,7 +183,7 @@ class Env {
         $prefix          = explode( '_', $key )[0] . '_';
         $lastPrefixIndex = -1;
 
-        $shouldQuote = preg_match( '/^[a-zA-z0-9]+$/', $value ) === 0;
+        $shouldQuote = preg_match('/^[a-zA-Z0-9]+$/', $value) === 0;
 
         $lineToAddVariations = [
             $key . '=' . ( is_string( $value ) ? self::prepareQuotedValue( $value ) : $value ),
@@ -286,8 +288,8 @@ class Env {
     /**
      * Escape a string using addslashes, excluding the specified characters from being escaped.
      *
-     * @param string $value
-     * @param array  $except
+     * @param string        $value
+     * @param array<string> $except
      *
      * @return string
      */

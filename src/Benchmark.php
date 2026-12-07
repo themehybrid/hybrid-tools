@@ -12,12 +12,12 @@ class Benchmark {
     /**
      * Measure a callable or array of callables over the given number of iterations.
      *
-     * @param \Closure|array $benchmarkables
-     * @param int            $iterations
+     * @param \Closure|array<callable> $benchmarkables
+     *
+     * @return array<float|int|null>|float
      */
     public static function measure( Closure|array $benchmarkables, int $iterations = 1 ): array|float {
-        return Collection::wrap( $benchmarkables )->map( function ( $callback ) use ( $iterations ) {
-            return Collection::range( 1, $iterations )->map( function () use ( $callback ) {
+        return Collection::wrap( $benchmarkables )->map( static fn( $callback ) => Collection::range( 1, $iterations )->map( static function () use ( $callback ) {
                 gc_collect_cycles();
 
                 $start = hrtime( true );
@@ -25,11 +25,10 @@ class Benchmark {
                 $callback();
 
                 return ( hrtime( true ) - $start ) / 1000000;
-            } )->average();
-        } )->when(
+        } )->average() )->when(
             $benchmarkables instanceof Closure,
-            fn( $c ) => $c->first(),
-            fn( $c ) => $c->all()
+            static fn( $c ) => $c->first(),
+            static fn( $c ) => $c->all()
         );
     }
 
@@ -55,14 +54,14 @@ class Benchmark {
     /**
      * Measure a callable or array of callables over the given number of iterations, then dump and die.
      *
-     * @param \Closure|array $benchmarkables
-     * @param int            $iterations
+     * @param \Closure|array<callable> $benchmarkables
      */
     public static function dd( Closure|array $benchmarkables, int $iterations = 1 ): never {
         $result = ( new Collection( static::measure( Arr::wrap( $benchmarkables ), $iterations ) ) )
-            ->map( fn( $average ) => number_format( $average, 3 ) . 'ms' )
-            ->when( $benchmarkables instanceof Closure, fn( $c ) => $c->first(), fn( $c ) => $c->all() );
+            ->map( static fn( $average ) => number_format( $average, 3 ) . 'ms' )
+            ->when( $benchmarkables instanceof Closure, static fn( $c ) => $c->first(), static fn( $c ) => $c->all() );
 
         dd( $result );
     }
+
 }

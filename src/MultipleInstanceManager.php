@@ -3,10 +3,11 @@
 namespace Hybrid\Tools;
 
 use Closure;
-use InvalidArgumentException;
-use RuntimeException;
 
 abstract class MultipleInstanceManager {
+
+    use RebindsCallbacksToSelf;
+
     /**
      * The application instance.
      *
@@ -115,11 +116,11 @@ abstract class MultipleInstanceManager {
         $config = $this->getInstanceConfig( $name );
 
         if ( is_null( $config ) ) {
-            throw new InvalidArgumentException( "Instance [{$name}] is not defined." );
+            throw new \InvalidArgumentException( "Instance [{$name}] is not defined." );
         }
 
         if ( ! array_key_exists( $this->driverKey, $config ) ) {
-            throw new RuntimeException( "Instance [{$name}] does not specify a {$this->driverKey}." );
+            throw new \RuntimeException( "Instance [{$name}] does not specify a {$this->driverKey}." );
         }
 
         $driverName = $config[ $this->driverKey ];
@@ -140,13 +141,11 @@ abstract class MultipleInstanceManager {
             return $this->{$createMethod}( $config );
         }
 
-        throw new InvalidArgumentException( "Instance {$this->driverKey} [{$config[$this->driverKey]}] is not supported." );
+        throw new \InvalidArgumentException( "Instance {$this->driverKey} [{$config[$this->driverKey]}] is not supported." );
     }
 
     /**
      * Call a custom instance creator.
-     *
-     * @param array $config
      *
      * @return mixed
      */
@@ -189,15 +188,20 @@ abstract class MultipleInstanceManager {
     /**
      * Register a custom instance creator Closure.
      *
-     * @param string   $name
-     * @param \Closure $callback
+     * @param string $name
      *
      * @param-closure-this  $this  $callback
      *
      * @return $this
      */
     public function extend( $name, Closure $callback ) {
-        $this->customCreators[ $name ] = $callback->bindTo( $this, $this );
+        try {
+            $callback = $this->bindCallbackToSelf( $callback ) ?? throw new \RuntimeException( 'Unable to bind custom driver callback' );
+        } catch ( \ReflectionException $e ) {
+            throw new \RuntimeException( 'Unable to bind custom driver callback', previous: $e );
+        }
+
+        $this->customCreators[ $name ] = $callback;
 
         return $this;
     }
@@ -226,4 +230,5 @@ abstract class MultipleInstanceManager {
     public function __call( $method, $parameters ) {
         return $this->instance()->$method( ...$parameters );
     }
+
 }

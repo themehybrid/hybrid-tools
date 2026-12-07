@@ -19,6 +19,7 @@ use Traversable;
  * @extends \IteratorAggregate<TKey, TValue>
  */
 interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, JsonSerializable {
+
     /**
      * Create a new collection instance if the value isn't one already.
      *
@@ -34,10 +35,12 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Create a new instance by invoking the callback a given amount of times.
      *
-     * @param int           $number
-     * @param callable|null $callback
+     * @template TTimesValue
      *
-     * @return static
+     * @param int                               $number
+     * @param (callable(int): TTimesValue)|null $callback
+     *
+     * @return static<int, TTimesValue>
      */
     public static function times( $number, ?callable $callback = null );
 
@@ -48,7 +51,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @param int $to
      * @param int $step
      *
-     * @return static
+     * @return static<int, int>
      */
     public static function range( $from, $to, $step = 1 );
 
@@ -85,7 +88,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get all items in the enumerable.
      *
-     * @return array
+     * @return array<TKey, TValue>
      */
     public function all();
 
@@ -293,8 +296,6 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Execute a callback over each nested chunk of items.
      *
-     * @param callable $callback
-     *
      * @return static
      */
     public function eachSpread( callable $callback );
@@ -331,11 +332,12 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Apply the callback if the given "value" is (or resolves to) truthy.
      *
-     * @template TWhenReturnType as null
+     * @template TWhenParameter
+     * @template TWhenReturnType
      *
-     * @param bool       $value
-     * @param (callable( $this): TWhenReturnType)|null $callback
-     * @param (callable( $this): TWhenReturnType)|null $default
+     * @param (\Closure( $this): TWhenParameter)|TWhenParameter  $value
+     * @param (callable( $this, TWhenParameter): TWhenReturnType)|null  $callback
+     * @param (callable( $this, TWhenParameter): TWhenReturnType)|null  $default
      *
      * @return $this|TWhenReturnType
      */
@@ -369,10 +371,12 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * Apply the callback if the given "value" is (or resolves to) truthy.
      *
      * @template TUnlessReturnType
+     * @template TUnlessParameter
+     * @template TUnlessReturnType
      *
-     * @param bool       $value
-     * @param (callable( $this): TUnlessReturnType) $callback
-     * @param (callable( $this): TUnlessReturnType)|null $default
+     * @param (\Closure( $this): TUnlessParameter)|TUnlessParameter  $value
+     * @param (callable( $this, TUnlessParameter): TUnlessReturnType)  $callback
+     * @param (callable( $this, TUnlessParameter): TUnlessReturnType)|null  $default
      *
      * @return $this|TUnlessReturnType
      */
@@ -542,7 +546,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @param int $depth
      *
-     * @return static
+     * @return static<int, mixed>
      */
     public function flatten( $depth = INF );
 
@@ -569,22 +573,28 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * Group an associative array by a field or using a callback.
      *
      * @template TGroupKey of array-key
+     * @template TGroupKey of array-key|\UnitEnum|\Stringable
      *
      * @param (callable(TValue, TKey): array-key)|array|string $groupBy
      * @param bool                                             $preserveKeys
      *
-     * @return static<array-key, static<array-key, TValue>>
+     * @return static<
+     *  ($groupBy is (array|string)
+     *      ? array-key
+     *      : (TGroupKey is \UnitEnum ? array-key : (TGroupKey is \Stringable ? string : TGroupKey))),
+     *  static<($preserveKeys is true ? TKey : int), ($groupBy is array ? mixed : TValue)>
+     * >
      */
     public function groupBy( $groupBy, $preserveKeys = false );
 
     /**
      * Key an associative array by a field or using a callback.
      *
-     * @template TNewKey of array-key
+     * @template TNewKey of array-key|\UnitEnum
      *
-     * @param (callable(TValue, TKey): array-key)|array|string $keyBy
+     * @param (callable(TValue, TKey): TNewKey)|array|string $keyBy
      *
-     * @return static<array-key, TValue>
+     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is \UnitEnum ? array-key : TNewKey)), TValue>
      */
     public function keyBy( $keyBy );
 
@@ -692,6 +702,28 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     public function containsManyItems();
 
     /**
+     * Determine if the collection contains a single item, optionally matching the given criteria.
+     *
+     * @param (callable(TValue, TKey): bool)|string|null $key
+     * @param mixed                                      $operator
+     * @param mixed                                      $value
+     *
+     * @return bool
+     */
+    public function hasSole( $key = null, $operator = null, $value = null );
+
+    /**
+     * Determine if the collection contains multiple items, optionally matching the given criteria.
+     *
+     * @param (callable(TValue, TKey): bool)|string|null $key
+     * @param mixed                                      $operator
+     * @param mixed                                      $value
+     *
+     * @return bool
+     */
+    public function hasMany( $key = null, $operator = null, $value = null );
+
+    /**
      * Join all items from the collection using a string. The final items can use a separate glue string.
      *
      * @param string $glue
@@ -733,8 +765,6 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
 
     /**
      * Run a map over each nested chunk of items.
-     *
-     * @param callable $callback
      *
      * @return static
      */
@@ -850,18 +880,22 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the min value of a given key.
      *
-     * @param (callable(TValue):mixed)|string|null $callback
+     * @template TMinResult = mixed
      *
-     * @return mixed
+     * @param (callable(TValue): TMinResult)|string|null $callback
+     *
+     * @return ($callback is callable ? ?TMinResult : ($callback is null ? ?TValue : mixed))
      */
     public function min( $callback = null );
 
     /**
      * Get the max value of a given key.
      *
-     * @param (callable(TValue):mixed)|string|null $callback
+     * @template TMaxResult = mixed
      *
-     * @return mixed
+     * @param (callable(TValue): TMaxResult)|string|null $callback
+     *
+     * @return ($callback is callable ? ?TMaxResult : ($callback is null ? ?TValue : mixed))
      */
     public function max( $callback = null );
 
@@ -878,7 +912,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items with the specified keys.
      *
-     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string $keys
+     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string|null $keys
      *
      * @return static
      */
@@ -922,7 +956,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @param int|null $number
      *
-     * @return static<int, TValue>|TValue
+     * @return ($number is null ? TValue : static<int, TValue>)
      *
      * @throws \InvalidArgumentException
      */
@@ -942,10 +976,21 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     public function reduce( callable $callback, $initial = null );
 
     /**
+     * Reduce the collection to a single value by mutating an initial value.
+     *
+     * @template TReduceIntoInitial
+     *
+     * @param TReduceIntoInitial                               $initial
+     * @param callable(TReduceIntoInitial, TValue, TKey): void $callback
+     *
+     * @return TReduceIntoInitial
+     */
+    public function reduceInto( $initial, callable $callback );
+
+    /**
      * Reduce the collection to multiple aggregate values.
      *
-     * @param callable $callback
-     * @param mixed    ...$initial
+     * @param mixed ...$initial
      *
      * @return array
      *
@@ -984,7 +1029,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @param TValue|callable(TValue,TKey): bool $value
      * @param bool                               $strict
      *
-     * @return TKey|bool
+     * @return TKey|false
      */
     public function search( $value, $strict = false );
 
@@ -1117,6 +1162,15 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     public function chunkWhile( callable $callback );
 
     /**
+     * Chunk the collection into chunks by comparing adjacent values using the given key or callback.
+     *
+     * @param (callable(TValue, TKey): mixed)|string $key
+     *
+     * @return static<int, static<TKey, TValue>>
+     */
+    public function chunkBy( $key );
+
+    /**
      * Split a collection into a certain number of groups, and fill the first groups completely.
      *
      * @param int $numberOfGroups
@@ -1137,7 +1191,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Sort items in descending order.
      *
-     * @param int $options
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
      *
      * @return static
      */
@@ -1146,9 +1200,9 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Sort the collection using the given callback.
      *
-     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, string}>|(callable(TValue, TKey): mixed)|string $callback
-     * @param int                                                                                                                                                     $options
-     * @param bool                                                                                                                                                    $descending
+     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, \SortDirection|'asc'|'desc'}>|(callable(TValue, TKey): mixed)|string|int      $callback
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
+     * @param bool                                                                                                                                                                                  $descending
      *
      * @return static
      */
@@ -1157,8 +1211,8 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Sort the collection in descending order using the given callback.
      *
-     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, string}>|(callable(TValue, TKey): mixed)|string $callback
-     * @param int                                                                                                                                                     $options
+     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, \SortDirection|'asc'|'desc'}>|(callable(TValue, TKey): mixed)|string|int      $callback
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
      *
      * @return static
      */
@@ -1167,8 +1221,8 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Sort the collection keys.
      *
-     * @param int  $options
-     * @param bool $descending
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
+     * @param bool                                                                                                                                                                                  $descending
      *
      * @return static
      */
@@ -1177,7 +1231,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Sort the collection keys in descending order.
      *
-     * @param int $options
+     * @param int-mask-of<\Hybrid\Tools\SORT_REGULAR|\Hybrid\Tools\SORT_NUMERIC|\Hybrid\Tools\SORT_STRING|\Hybrid\Tools\SORT_LOCALE_STRING|\Hybrid\Tools\SORT_NATURAL|\Hybrid\Tools\SORT_FLAG_CASE> $options
      *
      * @return static
      */
@@ -1195,7 +1249,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the sum of the given values.
      *
-     * @param (callable(TValue): mixed)|string|null $callback
+     * @param (callable(TValue, TKey): mixed)|string|null $callback
      *
      * @return mixed
      */
@@ -1271,8 +1325,8 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the values of a given key.
      *
-     * @param string|array<array-key, string> $value
-     * @param string|null                     $key
+     * @param \Closure|string|int|array<array-key, string>|null $value
+     * @param \Closure|string|null                              $key
      *
      * @return static<array-key, mixed>
      */
@@ -1347,7 +1401,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Count the number of items in the collection by a field or using a callback.
      *
-     * @param (callable(TValue, TKey): array-key)|string|null $countBy
+     * @param (callable(TValue, TKey): (array-key|\UnitEnum))|string|null $countBy
      *
      * @return static<array-key, int>
      */
@@ -1398,8 +1452,6 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the collection of items as pretty print formatted JSON.
      *
-     * @param int $options
-     *
      * @return string
      */
     public function toPrettyJson( int $options = 0 );
@@ -1448,4 +1500,5 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      * @throws \Exception
      */
     public function __get( $key );
+
 }

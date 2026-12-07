@@ -131,7 +131,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
      *
      * @param mixed $keys
      *
-     * @return array
+     * @return array<TKey, TValue>
      */
     public function all( $keys = null ) {
         $data = $this->data();
@@ -203,8 +203,6 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
      * Convert the fluent instance to pretty print formatted JSON.
      *
      * @return string
-     *
-     * @params int $options
      */
     public function toPrettyJson( int $options = 0 ) {
         return $this->toJson( JSON_PRETTY_PRINT | $options );
@@ -266,7 +264,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
     /**
      * Get an iterator for the attributes.
      *
-     * @return ArrayIterator<TKey, TValue>
+     * @return \ArrayIterator<TKey, TValue>
      */
     public function getIterator(): Traversable {
         return new ArrayIterator( $this->attributes );
@@ -275,8 +273,8 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
     /**
      * Handle dynamic calls to the fluent instance to set attributes.
      *
-     * @param TKey              $method
-     * @param array{0: ?TValue} $parameters
+     * @param TKey               $method
+     * @param array{0?: ?TValue} $parameters
      *
      * @return $this
      */
@@ -334,4 +332,5 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
     public function __unset( $key ) {
         $this->offsetUnset( $key );
     }
+
 }

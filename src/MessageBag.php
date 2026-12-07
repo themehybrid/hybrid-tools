@@ -10,6 +10,7 @@ use JsonSerializable;
 use Stringable;
 
 class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, MessageProvider, Stringable {
+
     /**
      * All of the registered messages.
      *
@@ -26,8 +27,6 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
 
     /**
      * Create a new message bag instance.
-     *
-     * @param array $messages
      */
     public function __construct( array $messages = [] ) {
         foreach ( $messages as $key => $value ) {
@@ -109,7 +108,7 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
     /**
      * Determine if messages exist for all of the given keys.
      *
-     * @param array|string|null $key
+     * @param array<string>|string|null $key
      *
      * @return bool
      */
@@ -124,19 +123,13 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
 
         $keys = is_array( $key ) ? $key : func_get_args();
 
-        foreach ( $keys as $key ) {
-            if ( $this->first( $key ) === '' ) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all( $keys, fn( $key ) => $this->first( $key ) !== '' );
     }
 
     /**
      * Determine if messages exist for any of the given keys.
      *
-     * @param array|string|null $keys
+     * @param array<string>|string|null $keys
      *
      * @return bool
      */
@@ -147,19 +140,13 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
 
         $keys = is_array( $keys ) ? $keys : func_get_args();
 
-        foreach ( $keys as $key ) {
-            if ( $this->has( $key ) ) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any( $keys, fn( $key ) => $this->has( $key ) );
     }
 
     /**
      * Determine if messages don't exist for all of the given keys.
      *
-     * @param array|string|null $key
+     * @param array<string>|string|null $key
      *
      * @return bool
      */
@@ -220,10 +207,8 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
      */
     protected function getMessagesForWildcardKey( $key, $format ) {
         return ( new Collection( $this->messages ) )
-            ->filter( fn( $messages, $messageKey ) => Str::is( $key, $messageKey ) )
-            ->map( function ( $messages, $messageKey ) use ( $format ) {
-                return $this->transform( $messages, $this->checkFormat( $format ), $messageKey );
-            } )
+            ->filter( static fn( $messages, $messageKey ) => Str::is( $key, $messageKey ) )
+            ->map( fn( $messages, $messageKey ) => $this->transform( $messages, $this->checkFormat( $format ), $messageKey ) )
             ->all();
     }
 
@@ -251,7 +236,7 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
      *
      * @param string|null $format
      *
-     * @return array
+     * @return array<string>
      */
     public function unique( $format = null ) {
         return array_unique( $this->all( $format ) );
@@ -280,23 +265,18 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
      * @return array<string>
      */
     protected function transform( $messages, $format, $messageKey ) {
-        if ( ':message' == $format ) {
+        if ( ':message' === $format ) {
             return (array) $messages;
         }
 
         return ( new Collection( (array) $messages ) )
-            ->map( function ( $message ) use ( $format, $messageKey ) {
-                // We will simply spin through the given messages and transform each one
-                // replacing the :message place holder with the real message allowing
-                // the messages to be easily formatted to each developer's desires.
-                return str_replace( [ ':message', ':key' ], [ $message, $messageKey ], $format );
-            } )->all();
+            ->map( static fn( $message ) => str_replace( [ ':message', ':key' ], [ $message, $messageKey ], $format ) )->all();
     }
 
     /**
      * Get the appropriate format based on the given format.
      *
-     * @param string $format
+     * @param string|null $format
      *
      * @return string
      */
@@ -390,7 +370,7 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
     /**
      * Get the instance as an array.
      *
-     * @return array
+     * @return array<string, array<string>>
      */
     public function toArray() {
         return $this->getMessages();
@@ -398,6 +378,8 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
 
     /**
      * Convert the object into something JSON serializable.
+     *
+     * @return array<string, array<string>>
      */
     public function jsonSerialize(): array {
         return $this->toArray();
@@ -418,8 +400,6 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
      * Convert the object to pretty print formatted JSON.
      *
      * @return string
-     *
-     * @params int $options
      */
     public function toPrettyJson( int $options = 0 ) {
         return $this->toJson( JSON_PRETTY_PRINT | $options );
@@ -433,4 +413,5 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
     public function __toString() {
         return $this->toJson();
     }
+
 }

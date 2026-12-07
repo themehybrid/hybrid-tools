@@ -50,7 +50,7 @@ class Number {
             $formatter->setAttribute( NumberFormatter::FRACTION_DIGITS, $precision );
         }
 
-        return $formatter->format( $number );
+        return $formatter->format(static::withoutNegativeZero($number, $formatter->format(...)));
     }
 
     /**
@@ -79,7 +79,7 @@ class Number {
      * @param string|null $locale
      */
     public static function parseInt( string $string, ?string $locale = null ): int|false {
-        return self::parse( $string, NumberFormatter::TYPE_INT32, $locale );
+        return self::parse($string, NumberFormatter::TYPE_INT64, $locale);
     }
 
     /**
@@ -100,7 +100,7 @@ class Number {
      * @param int|null    $after
      * @param int|null    $until
      *
-     * @return string
+     * @return string|false
      */
     public static function spell( int|float $number, ?string $locale = null, ?int $after = null, ?int $until = null ) {
         static::ensureIntlExtensionIsInstalled();
@@ -124,7 +124,7 @@ class Number {
      * @param int|float   $number
      * @param string|null $locale
      *
-     * @return string
+     * @return string|false
      */
     public static function ordinal( int|float $number, ?string $locale = null ) {
         static::ensureIntlExtensionIsInstalled();
@@ -140,7 +140,7 @@ class Number {
      * @param int|float   $number
      * @param string|null $locale
      *
-     * @return string
+     * @return string|false
      */
     public static function spellOrdinal( int|float $number, ?string $locale = null ) {
         static::ensureIntlExtensionIsInstalled();
@@ -178,7 +178,7 @@ class Number {
             $formatter->setAttribute( NumberFormatter::FRACTION_DIGITS, $precision );
         }
 
-        return $formatter->format( $number / 100 );
+        return $formatter->format(static::withoutNegativeZero($number / 100, $formatter->format(...)));
     }
 
     /**
@@ -200,7 +200,12 @@ class Number {
             $formatter->setAttribute( NumberFormatter::FRACTION_DIGITS, $precision );
         }
 
-        return $formatter->formatCurrency( $number, ! empty( $in ) ? $in : static::$currency );
+        $currency = ! empty($in) ? $in : static::$currency;
+
+        return $formatter->formatCurrency(
+            static::withoutNegativeZero($number, fn( $number ) => $formatter->formatCurrency($number, $currency)),
+            $currency
+        );
     }
 
     /**
@@ -213,11 +218,15 @@ class Number {
      * @return string
      */
     public static function fileSize( int|float $bytes, int $precision = 0, ?int $maxPrecision = null ) {
+        if ( ! is_finite($bytes) ) {
+            return sprintf('%s B', static::format($bytes, $precision, $maxPrecision));
+        }
+
         $units = [ 'B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB' ];
 
         $unitCount = count( $units );
 
-        for ( $i = 0; 0.9 < ( $bytes / 1024 ) && ( $unitCount - 1 > $i ); $i++ ) {
+        for ( $i = 0; ( abs($bytes) / 1024 ) > 0.9 && ( $i < $unitCount - 1 ); $i++ ) {
             $bytes /= 1024;
         }
 
@@ -271,12 +280,14 @@ class Number {
     /**
      * Convert the number to its human-readable equivalent.
      *
-     * @param int|float $number
-     * @param int       $precision
-     * @param int|null  $maxPrecision
-     * @param array     $units
+     * @param int|float          $number
+     * @param int                $precision
+     * @param int|null           $maxPrecision
+     * @param array<int, string> $units
      *
      * @return string|false
+     *
+     * @phpstan-return ($number is INF ? '∞' : ($number is NAN ? 'NaN' : ($number is 0 ? ($precision is non-positive-int ? '0' : non-empty-string|false) : non-empty-string|false)))
      */
     protected static function summarize(
         int|float $number,
@@ -284,7 +295,11 @@ class Number {
         ?int $maxPrecision = null,
         array $units = []
     ) {
-        if ( empty( $units ) ) {
+        if ( ! is_finite($number) ) {
+            return static::format($number, $precision, $maxPrecision);
+        }
+
+        if ( empty($units) ) {
             $units = [
                 3  => 'K',
                 6  => 'M',
@@ -296,18 +311,31 @@ class Number {
 
         switch ( true ) {
             case (float) $number === 0.0:
-                return 0 < $precision ? static::format( 0, $precision, $maxPrecision ) : '0';
-            case 0 > $number:
-                return sprintf( '-%s', static::summarize( abs( $number ), $precision, $maxPrecision, $units ) );
-            case 1e15 <= $number:
-                return sprintf( '%s' . end( $units ), static::summarize( $number / 1e15, $precision, $maxPrecision, $units ) );
+                return $precision > 0 ? static::format(0, $precision, $maxPrecision) : '0';
+            case $number < 0:
+                $summary = static::summarize(abs($number), $precision, $maxPrecision, $units);
+
+                // Avoid a spurious "-0" when the magnitude rounds down to zero at the given precision...
+                return $summary === static::summarize(0, $precision, $maxPrecision, $units)
+                    ? $summary
+                    : sprintf('-%s', $summary);
+            case $number >= 1e15:
+                return sprintf('%s' . end($units), static::summarize($number / 1e15, $precision, $maxPrecision, $units));
         }
 
-        $numberExponent  = floor( log10( $number ) );
-        $displayExponent = $numberExponent - ( $numberExponent % 3 );
-        $number         /= pow( 10, $displayExponent );
+        $numberExponent  = floor(log10($number));
+        $displayExponent = max(0, $numberExponent - ( $numberExponent % 3 ));
+        $number         /= 10 ** $displayExponent;
 
-        return trim( sprintf( '%s%s', static::format( $number, $precision, $maxPrecision ), $units[ $displayExponent ] ?? '' ) );
+        $formatted = static::format($number, $precision, $maxPrecision);
+
+        if ( static::parseFloat($formatted) >= 1000 && isset($units[ $displayExponent + 3 ]) ) {
+            $number          /= 1000;
+            $displayExponent += 3;
+            $formatted        = static::format($number, $precision, $maxPrecision);
+        }
+
+        return trim(sprintf('%s%s', $formatted, $units[ $displayExponent ] ?? ''));
     }
 
     /**
@@ -334,6 +362,12 @@ class Number {
      * @return array
      */
     public static function pairs( int|float $to, int|float $by, int|float $start = 0, int|float $offset = 1 ) {
+        if ( $by == 0 ) {
+            throw new \InvalidArgumentException('The $by argument must not be zero.');
+        }
+
+        $by = abs($by);
+
         $output = [];
 
         for ( $lower = $start; $lower < $to; $lower += $by ) {
@@ -344,6 +378,10 @@ class Number {
             }
 
             $output[] = [ $lower, $upper ];
+        }
+
+        if ( $output !== [] && $lower == $to && end($output)[1] < $to ) {
+            $output[] = [ $lower, $to ];
         }
 
         return $output;
@@ -357,7 +395,11 @@ class Number {
      * @return int|float
      */
     public static function trim( int|float $number ) {
-        return json_decode( json_encode( $number ) );
+        if ( is_infinite($number) || is_nan($number) ) {
+            return $number;
+        }
+
+        return json_decode(json_encode($number));
     }
 
     /**
@@ -457,5 +499,21 @@ class Number {
 
             throw new RuntimeException( 'The "intl" PHP extension is required to use the [' . $method . '] method.' );
         }
+    }
+
+    /**
+     * Replace a negative number that would be formatted as zero with zero, avoiding a "-0" result.
+     *
+     * @param int|float                           $number
+     * @param callable(int|float): (string|false) $format
+     *
+     * @return int|float
+     */
+    protected static function withoutNegativeZero( int|float $number, callable $format ) {
+        if ( $number == 0 ) {
+            return 0;
+        }
+
+        return $number < 0 && $format(abs($number)) === $format(0) ? 0 : $number;
     }
 }

@@ -2,6 +2,42 @@
 
 You can see the changes made via the [commit log](https://github.com/themehybrid/hybrid-tools/commits/master) for the latest release.
 
+## [3.0.0] - unreleased
+
+### Breaking
+
+- **PHP 8.3 is the minimum version.**
+  - **You'll notice:** Composer refuses to install on PHP 8.2.
+  - **Fix:** run PHP 8.3 or newer.
+  - **Why:** Laravel 13, which this release tracks, requires PHP 8.3.
+- **A closure passed to `Manager::extend()` now runs bound to the manager.**
+  - **You'll notice:** inside the closure, `$this` is the manager, not the class
+    that called `extend()`.
+  - **Fix:** pass the values the closure needs with `use ( ... )`, or make it a
+    `static` closure.
+  - **Why:** Laravel 13 binds custom driver closures to the manager so they can
+    call its protected methods.
+
+### Changed
+
+- sync with https://github.com/laravel/framework/releases/tag/v13.45.0
+- add `RebindsCallbacksToSelf`, which `Manager` and `MultipleInstanceManager`
+  now use
+- `seconds()`, `minutes()`, `hours()` and `days()` keep the fraction of a
+  fractional value: `minutes( 1.5 )` is 90 seconds, not 60
+
+### Fixed
+
+- `defer()` callbacks now run. Before, each call stored its callback in a new
+  collection and nothing ever ran them. They now run on the WordPress `shutdown`
+  hook, and one that throws is reported without stopping the rest
+- `Collection::remove()` called `this->forget()` without the `$`, a fatal error
+
+### Removed
+
+- remove `symfony/polyfill-php83`, which PHP 8.3, the minimum version, makes
+  redundant
+
 ## [2.0.6] - 2026-10-22
 
 ### Added

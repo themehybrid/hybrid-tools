@@ -3,8 +3,10 @@
 namespace Hybrid\Tools;
 
 use WeakMap;
+use WeakReference;
 
 class Once {
+
     /**
      * The current globally used instance.
      *
@@ -20,11 +22,10 @@ class Once {
     /**
      * Create a new once instance.
      *
-     * @param \WeakMap<object, array<string, mixed>> $values
-     *
-     * @return void
+     * @param \WeakMap<object, array<string, array{value: mixed, objects: array<int, \WeakReference<object>>}>> $values
      */
-    protected function __construct( protected WeakMap $values ) {}
+    protected function __construct( protected WeakMap $values ) {
+    }
 
     /**
      * Create a new once instance.
@@ -38,28 +39,59 @@ class Once {
     /**
      * Get the value of the given onceable.
      *
-     * @param \Hybrid\Tools\Onceable $onceable
+     * @param Onceable $onceable
      *
      * @return mixed
      */
     public function value( Onceable $onceable ) {
         if ( ! static::$enabled ) {
-            return call_user_func( $onceable->callable );
+            return call_user_func($onceable->callable);
         }
 
         $object = $onceable->object ?: $this;
 
         $hash = $onceable->hash;
 
-        if ( ! isset( $this->values[ $object ] ) ) {
+        if ( ! isset($this->values[ $object ]) ) {
             $this->values[ $object ] = [];
         }
 
-        if ( array_key_exists( $hash, $this->values[ $object ] ) ) {
-            return $this->values[ $object ][ $hash ];
+        $objects = $onceable->objects();
+
+        if ( isset($this->values[ $object ][ $hash ])
+            && $this->usesSameObjects($this->values[ $object ][ $hash ]['objects'], $objects)
+        ) {
+            return $this->values[ $object ][ $hash ]['value'];
         }
 
-        return $this->values[ $object ][ $hash ] = call_user_func( $onceable->callable );
+        $value = call_user_func($onceable->callable);
+
+        $this->values[ $object ][ $hash ] = [
+            'value'   => $value,
+            'objects' => array_map(WeakReference::create(...), $objects),
+        ];
+
+        return $value;
+    }
+
+    /**
+     * Determine if the cached references still point to the given objects.
+     *
+     * Object hashes are based on object IDs, which PHP reuses once an object is destroyed.
+     *
+     * @param array<int, \WeakReference<object>> $references
+     * @param array<int, object>                 $objects
+     *
+     * @return bool
+     */
+    protected function usesSameObjects( array $references, array $objects ) {
+        foreach ( $objects as $key => $object ) {
+            if ( $references[ $key ]->get() !== $object ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

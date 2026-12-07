@@ -19,13 +19,12 @@
 		"forum": "https://themehybrid.com/board/forums/hybrid-core"
 	},
 	"require": {
-		"php": ">=8.2",
+		"php": ">=8.3",
 		"ext-ctype": "*",
 		"ext-filter": "*",
 		"league/commonmark": "^2.8.1",
 		"nesbot/carbon": "^3.8.4",
 		"ramsey/uuid": "^4.7",
-		"symfony/polyfill-php83": "^1.33",
 		"symfony/polyfill-php84": "^1.33",
 		"symfony/polyfill-php85": "^1.33",
 		"symfony/uid": "^7.4 || ^8.0.0",
@@ -55,7 +54,7 @@
 	},
 	"extra": {
 		"branch-alias": {
-			"dev-master": "2.0.x-dev"
+			"dev-master": "3.0.x-dev"
 		}
 	},
 	"scripts": {

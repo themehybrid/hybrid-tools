@@ -237,13 +237,21 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Convert the case of a string.
      *
-     * @param int         $mode
-     * @param string|null $encoding
-     *
      * @return static
      */
     public function convertCase( int $mode = MB_CASE_FOLD, ?string $encoding = 'UTF-8' ) {
         return new static( Str::convertCase( $this->value, $mode, $encoding ) );
+    }
+
+    /**
+     * Get the plural form of an English word with the count prepended.
+     *
+     * @param int|array|\Countable $count
+     *
+     * @return static
+     */
+    public function counted( $count ) {
+        return new static( Str::counted( $this->value, $count ) );
     }
 
     /**
@@ -298,7 +306,7 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
      * @return bool
      */
     public function exactly( $value ) {
-        if ( $value instanceof Stringable ) {
+        if ( $value instanceof self ) {
             $value = $value->toString();
         }
 
@@ -345,7 +353,7 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
         $segments = preg_split( $pattern, $this->value, $limit, $flags );
 
-        return ! empty( $segments ) ? new Collection( $segments ) : new Collection;
+        return ! empty( $segments ) ? new Collection( $segments ) : new Collection();
     }
 
     /**
@@ -392,8 +400,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Determine if a given value is a valid URL.
      *
-     * @param array $protocols
-     *
      * @return bool
      */
     public function isUrl( array $protocols = [] ) {
@@ -436,6 +442,24 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
      */
     public function isNotEmpty() {
         return ! $this->isEmpty();
+    }
+
+    /**
+     * Determine if the given string is blank.
+     *
+     * @return bool
+     */
+    public function isBlank() {
+        return blank( $this->value );
+    }
+
+    /**
+     * Determine if the given string is not blank.
+     *
+     * @return bool
+     */
+    public function isNotBlank() {
+        return ! $this->isBlank();
     }
 
     /**
@@ -483,9 +507,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Convert GitHub flavored Markdown into HTML.
      *
-     * @param array $options
-     * @param array $extensions
-     *
      * @return static
      */
     public function markdown( array $options = [], array $extensions = [] ) {
@@ -494,9 +515,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Convert inline Markdown into HTML.
-     *
-     * @param array $options
-     * @param array $extensions
      *
      * @return static
      */
@@ -621,8 +639,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Call the given callback and return a new string.
      *
-     * @param callable $callback
-     *
      * @return static
      */
     public function pipe( callable $callback ) {
@@ -710,8 +726,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Repeat the string.
-     *
-     * @param int $times
      *
      * @return static
      */
@@ -843,7 +857,7 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Strip HTML and PHP tags from the given string.
      *
-     * @param string[]|string|null $allowedTags
+     * @param array<string>|string|null $allowedTags
      *
      * @return static
      */
@@ -881,10 +895,12 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Convert the given string to only its initials.
      *
+     * @param bool $capitalize
+     *
      * @return static
      */
-    public function initials() {
-        return new static( Str::initials( $this->value ) );
+    public function initials( $capitalize = false ) {
+        return new static( Str::initials( $this->value, $capitalize ) );
     }
 
     /**
@@ -968,8 +984,8 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
      *
      * @return static
      */
-    public function studly() {
-        return new static( Str::studly( $this->value ) );
+    public function studly( bool $normalize = false ) {
+        return new static( Str::studly( $this->value, $normalize ) );
     }
 
     /**
@@ -977,8 +993,8 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
      *
      * @return static
      */
-    public function pascal() {
-        return new static( Str::pascal( $this->value ) );
+    public function pascal( bool $normalize = false ) {
+        return new static( Str::pascal( $this->value, $normalize ) );
     }
 
     /**
@@ -1023,8 +1039,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Swap multiple keywords in a string with other keywords.
      *
-     * @param array $map
-     *
      * @return static
      */
     public function swap( array $map ) {
@@ -1033,8 +1047,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Take the first or last {$limit} characters.
-     *
-     * @param int $limit
      *
      * @return static
      */
@@ -1133,9 +1145,9 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Execute the given callback if the string contains all array values.
      *
-     * @param iterable<string> $needles
-     * @param callable         $callback
-     * @param callable|null    $default
+     * @param array<string> $needles
+     * @param callable      $callback
+     * @param callable|null $default
      *
      * @return static
      */
@@ -1399,8 +1411,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Hash the string using the given algorithm.
      *
-     * @param string $algorithm
-     *
      * @return static
      */
     public function hash( string $algorithm ) {
@@ -1410,8 +1420,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     /**
      * Encrypt the string.
      *
-     * @param bool $serialize
-     *
      * @return static
      */
     public function encrypt( bool $serialize = false ) {
@@ -1420,8 +1428,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Decrypt the string.
-     *
-     * @param bool $serialize
      *
      * @return static
      */
@@ -1518,8 +1524,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Determine if the given offset exists.
-     *
-     * @param mixed $offset
      */
     public function offsetExists( mixed $offset ): bool {
         return isset( $this->value[ $offset ] );
@@ -1527,8 +1531,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Get the value at the given offset.
-     *
-     * @param mixed $offset
      */
     public function offsetGet( mixed $offset ): string {
         return $this->value[ $offset ];
@@ -1536,8 +1538,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Set the value at the given offset.
-     *
-     * @param mixed $offset
      */
     public function offsetSet( mixed $offset, mixed $value ): void {
         $this->value[ $offset ] = $value;
@@ -1545,8 +1545,6 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
 
     /**
      * Unset the value at the given offset.
-     *
-     * @param mixed $offset
      */
     public function offsetUnset( mixed $offset ): void {
         unset( $this->value[ $offset ] );
@@ -1571,4 +1569,5 @@ class Stringable implements ArrayAccess, BaseStringable, JsonSerializable {
     public function __toString() {
         return (string) $this->value;
     }
+
 }

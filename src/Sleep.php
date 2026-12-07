@@ -7,7 +7,6 @@ use Closure;
 use DateInterval;
 use Hybrid\Tools\Traits\Macroable;
 use PHPUnit\Framework\Assert as PHPUnit;
-use RuntimeException;
 
 class Sleep {
 
@@ -233,7 +232,7 @@ class Sleep {
     }
 
     /**
-     * Sleep for on microsecond.
+     * Sleep for one microsecond.
      *
      * @return $this
      */
@@ -257,8 +256,6 @@ class Sleep {
     /**
      * Sleep while a given callback returns "true".
      *
-     * @param \Closure $callback
-     *
      * @return $this
      */
     public function while( Closure $callback ) {
@@ -269,8 +266,6 @@ class Sleep {
 
     /**
      * Specify a callback that should be executed after sleeping.
-     *
-     * @param callable $then
      *
      * @return mixed
      */
@@ -295,6 +290,8 @@ class Sleep {
      * Handle the object's destruction.
      *
      * @return void
+     *
+     * @throws \RuntimeException
      */
     protected function goodnight() {
         if ( $this->alreadySlept || ! $this->shouldSleep ) {
@@ -302,7 +299,7 @@ class Sleep {
         }
 
         if ( null !== $this->pending ) {
-            throw new RuntimeException( 'Unknown duration unit.' );
+            throw new \RuntimeException( 'Unknown duration unit.' );
         }
 
         if ( static::$fake ) {
@@ -323,7 +320,7 @@ class Sleep {
 
         $seconds = (int) $remaining->totalSeconds;
 
-        $while = $this->while ?: function () {
+        $while = $this->while ?: static function () {
             static $return = [ true, false ];
 
             return array_shift( $return );
@@ -348,12 +345,14 @@ class Sleep {
      * Resolve the pending duration.
      *
      * @return int|float
+     *
+     * @throws \RuntimeException
      */
     protected function pullPending() {
         if ( null === $this->pending ) {
             $this->shouldNotSleep();
 
-            throw new RuntimeException( 'No duration specified.' );
+            throw new \RuntimeException( 'No duration specified.' );
         }
 
         if ( 0 > $this->pending ) {
@@ -392,11 +391,7 @@ class Sleep {
     public static function assertSlept( $expected, $times = 1 ) {
         $count = ( new Collection( static::$sequence ) )->filter( $expected )->count();
 
-        PHPUnit::assertSame(
-            $times,
-            $count,
-            "The expected sleep was found [{$count}] times instead of [{$times}]."
-        );
+        PHPUnit::assertSame( $times, $count, "The expected sleep was found [{$count}] times instead of [{$times}]." );
     }
 
     /**
@@ -423,7 +418,7 @@ class Sleep {
 
             ( new Collection( $sequence ) )
                 ->zip( static::$sequence )
-                ->eachSpread( function ( ?Sleep $expected, CarbonInterval $actual ) {
+                ->eachSpread( static function ( ?self $expected, CarbonInterval $actual ) {
                     if ( null === $expected ) {
                         return;
                     }
@@ -534,4 +529,5 @@ class Sleep {
     public static function syncWithCarbon( $value = true ) {
         static::$syncWithCarbon = $value;
     }
+
 }
