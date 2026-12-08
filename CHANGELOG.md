@@ -32,6 +32,10 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 
 ### Added
 
+- `Hybrid\Tools\ConfigurationUrlParser` (with the `ParsesSqlServerConfigurationUrls` and
+  `CapsuleManagerTrait` traits) is new. It turns a `url` connection setting such as
+  `mysql://user:pass@host:3307/db` into driver, host, port and credentials.
+  hybrid-database uses it.
 - `Hybrid\Tools\Js` turns PHP data into a JavaScript value you can print inside
   an inline `<script>` tag. It escapes `<`, `>`, `&`, `'` and `"`, so the data
   cannot close the tag. Use `Js::from( $data )`.
