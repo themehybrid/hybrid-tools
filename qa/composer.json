@@ -5,10 +5,14 @@
 	"license": "GPL-2.0-or-later",
 	"require-dev": {
 		"alvarodelera/pest-wp-plugin": "^2.0",
+		"league/commonmark": "^2.8.1",
 		"pestphp/pest": "^5.0",
+		"ramsey/uuid": "^4.7",
+		"symfony/uid": "^7.4 || ^8.0.0",
 		"themehybrid/hybrid-contracts": "^3.0",
 		"themehybrid/hybrid-core": "8.0.x-dev",
-		"themehybrid/hybrid-tools": "3.0.x-dev"
+		"themehybrid/hybrid-tools": "3.0.x-dev",
+		"vlucas/phpdotenv": "^5.6.1"
 	},
 	"autoload-dev": {
 		"psr-4": {

@@ -96,7 +96,9 @@ class Env {
      * @return mixed
      */
     public static function get( $key, $default = null ) {
-        return self::getOption( $key )->getOrCall( fn() => value( $default ) );
+        $value = static::rawValue( $key );
+
+        return null === $value ? value( $default ) : static::parseValue( $value );
     }
 
     /**
@@ -109,7 +111,13 @@ class Env {
      * @throws \RuntimeException
      */
     public static function getOrFail( $key ) {
-        return self::getOption( $key )->getOrThrow( new RuntimeException( "Environment variable [$key] has no value." ) );
+        $value = static::rawValue( $key );
+
+        if ( null === $value ) {
+            throw new RuntimeException( "Environment variable [$key] has no value." );
+        }
+
+        return static::parseValue( $value );
     }
 
     /**
@@ -247,29 +255,75 @@ class Env {
      * @return \PhpOption\Option|\PhpOption\Some
      */
     protected static function getOption( $key ) {
-        return Option::fromValue( static::getRepository()->get( $key ) )
-            ->map( function ( $value ) {
-                switch ( strtolower( $value ) ) {
-                    case 'true':
-                    case '(true)':
-                        return true;
-                    case 'false':
-                    case '(false)':
-                        return false;
-                    case 'empty':
-                    case '(empty)':
-                        return '';
-                    case 'null':
-                    case '(null)':
-                        return;
-                }
+        return Option::fromValue( static::rawValue( $key ) )
+            ->map( fn( $value ) => static::parseValue( $value ) );
+    }
 
-                if ( preg_match( '/\A([\'"])(.*)\1\z/', $value, $matches ) ) {
-                    return $matches[2];
-                }
+    /**
+     * Determine if vlucas/phpdotenv is installed.
+     */
+    protected static function dotenvAvailable(): bool {
+        return class_exists( RepositoryBuilder::class );
+    }
 
-                return $value;
-            } );
+    /**
+     * Get the raw string value of an environment variable, or null when it is not set.
+     *
+     * Without phpdotenv this reads $_SERVER, then $_ENV, then getenv() when
+     * putenv is enabled: the same order as phpdotenv's default adapters.
+     *
+     * @param string $key
+     */
+    protected static function rawValue( $key ): ?string {
+        if ( static::dotenvAvailable() ) {
+            return static::getRepository()->get( $key );
+        }
+
+        foreach ( [ $_SERVER, $_ENV ] as $source ) {
+            if ( array_key_exists( $key, $source ) && is_scalar( $source[ $key ] ) ) {
+                return match ( $source[ $key ] ) {
+                    true => 'true',
+                    false => 'false',
+                    default => (string) $source[ $key ],
+                };
+            }
+        }
+
+        if ( static::$putenv && is_string( $value = getenv( $key ) ) ) {
+            return $value;
+        }
+
+        return null;
+    }
+
+    /**
+     * Turn the special strings true, false, empty and null into values, and strip quotes.
+     *
+     * @param string $value
+     *
+     * @return mixed
+     */
+    protected static function parseValue( string $value ) {
+        switch ( strtolower( $value ) ) {
+            case 'true':
+            case '(true)':
+                return true;
+            case 'false':
+            case '(false)':
+                return false;
+            case 'empty':
+            case '(empty)':
+                return '';
+            case 'null':
+            case '(null)':
+                return null;
+        }
+
+        if ( preg_match( '/\A([\'"])(.*)\1\z/', $value, $matches ) ) {
+            return $matches[2];
+        }
+
+        return $value;
     }
 
     /**

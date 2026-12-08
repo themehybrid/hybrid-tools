@@ -17,10 +17,26 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
     `static` closure.
   - **Why:** Laravel 13 binds custom driver closures to the manager so they can
     call its protected methods.
+- **`league/commonmark`, `ramsey/uuid`, `symfony/uid` and `vlucas/phpdotenv`
+  are no longer installed with this package.** They are listed under
+  `suggest`.
+  - **You'll notice:** `Str::markdown()`, `Str::inlineMarkdown()` and the
+    `Stringable` versions fail with "Class ... not found" without
+    commonmark; `Str::uuid()`, `Str::uuid7()` and the `uuid()` data helper
+    without ramsey/uuid; `Str::ulid()` and the `ulid()` data helper without
+    symfony/uid. Without phpdotenv no `.env` file is loaded, and
+    `Env::getRepository()` and `Env::extend()` adapters are unavailable.
+  - **Fix:** `composer require` the libraries you use.
+  - **Why:** most themes and plugins use none of them, and each one adds code
+    that every scoped copy ships.
 
 ### Changed
 
 - sync with https://github.com/laravel/framework/releases/tag/v13.45.0
+- `Env::get()`, `Env::getOrFail()` and the `env()` helper work without
+  phpdotenv: they read `$_SERVER`, then `$_ENV`, then `getenv()` when putenv is
+  enabled, and parse `true`, `false`, `empty`, `null` and quoted values as
+  before
 - add `RebindsCallbacksToSelf`, which `Manager` and `MultipleInstanceManager`
   now use
 - `seconds()`, `minutes()`, `hours()` and `days()` keep the fraction of a
