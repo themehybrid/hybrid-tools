@@ -449,7 +449,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\e' ) ) {
             $value = $value->value;
         }
 
-        return htmlspecialchars( $value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $doubleEncode );
+        return ( new EncodedHtmlString( $value ?? '', $doubleEncode ) )->toHtml();
     }
 }
 

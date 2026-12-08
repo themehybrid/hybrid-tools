@@ -4,7 +4,7 @@ Hybrid Tools is a collection of helper classes and functions for developing plug
 
 ## Requirements
 
-* PHP 8.2+.
+* PHP 8.3+.
 * [Composer](https://getcomposer.org/) for managing PHP dependencies.
 
 ## Copyright and License

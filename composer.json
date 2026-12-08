@@ -31,6 +31,7 @@
 		"spatie/once": "*"
 	},
 	"suggest": {
+		"doctrine/inflector": "Required to use Str::plural(), Str::singular() and Pluralizer (^2.0).",
 		"league/commonmark": "Required to use Str::markdown() and Stringable::markdown() (^2.8.1).",
 		"ramsey/uuid": "Required to use Str::uuid() and Str::uuid7() (^4.7).",
 		"symfony/uid": "Required to use Str::ulid() (^7.4 || ^8.0).",

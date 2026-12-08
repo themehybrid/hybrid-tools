@@ -30,6 +30,19 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
   - **Why:** most themes and plugins use none of them, and each one adds code
     that every scoped copy ships.
 
+### Added
+
+- `Hybrid\Tools\Js` turns PHP data into a JavaScript value you can print inside
+  an inline `<script>` tag. It escapes `<`, `>`, `&`, `'` and `"`, so the data
+  cannot close the tag. Use `Js::from( $data )`.
+- `Hybrid\Tools\EncodedHtmlString` is new. `e()` now encodes through it and
+  returns the same string as before.
+- `Hybrid\Tools\Pluralizer` is new. `Str::plural()` and `Str::singular()` use
+  it. It needs `doctrine/inflector`: run `composer require doctrine/inflector`.
+- new classes for code that ports Laravel 13 features: `BinaryCodec`,
+  `NamespacedItemResolver`, `UndefinedValue`, `Traits\ReadsClassAttributes` and
+  `Exceptions\MathException`
+
 ### Changed
 
 - sync with https://github.com/laravel/framework/releases/tag/v13.45.0
@@ -44,6 +57,9 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 
 ### Fixed
 
+- `Str::plural()` and `Str::singular()` failed with `Class "Hybrid\Tools\Pluralizer"
+  not found`, because the package did not include that class. It now does. Both
+  methods work once you run `composer require doctrine/inflector`.
 - `defer()` callbacks now run. Before, each call stored its callback in a new
   collection and nothing ever ran them. They now run on the WordPress `shutdown`
   hook, and one that throws is reported without stopping the rest

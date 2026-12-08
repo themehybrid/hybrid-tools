@@ -5,6 +5,7 @@
 	"license": "GPL-2.0-or-later",
 	"require-dev": {
 		"alvarodelera/pest-wp-plugin": "^2.0",
+		"doctrine/inflector": "^2.0",
 		"league/commonmark": "^2.8.1",
 		"pestphp/pest": "^5.0",
 		"ramsey/uuid": "^4.7",
