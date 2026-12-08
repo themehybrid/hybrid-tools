@@ -1,26 +1,14 @@
 {
 	"name": "themehybrid/hybrid-tools-qa",
-	"description": "Test suite for hybrid-tools. Its own Composer project, so Pest's PHP 8.4 requirement never reaches the package's PHP 8.2 floor.",
+	"description": "Test suite for hybrid-tools. Its own Composer project, so Pest's PHP 8.4 requirement never reaches the package's PHP 8.3 floor.",
 	"type": "project",
 	"license": "GPL-2.0-or-later",
-	"repositories": [
-		{
-			"type": "path",
-			"url": "..",
-			"options": {
-				"symlink": true,
-				"versions": {
-					"themehybrid/hybrid-tools": "2.0.x-dev"
-				}
-			}
-		}
-	],
 	"require-dev": {
 		"alvarodelera/pest-wp-plugin": "^2.0",
 		"pestphp/pest": "^5.0",
-		"themehybrid/hybrid-contracts": "^2.0",
-		"themehybrid/hybrid-core": "dev-dev as 7.0",
-		"themehybrid/hybrid-tools": "2.0.x-dev"
+		"themehybrid/hybrid-contracts": "^3.0",
+		"themehybrid/hybrid-core": "8.0.x-dev",
+		"themehybrid/hybrid-tools": "3.0.x-dev"
 	},
 	"autoload-dev": {
 		"psr-4": {

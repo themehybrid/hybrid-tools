@@ -16,10 +16,9 @@ use Hybrid\Tools\Config\Repository;
  */
 if ( ! function_exists( 'fresh_container' ) ) {
     function fresh_container(): Container {
-        // `null, false` matters: Application::__construct() runs bootstrap()
-        // by default, which loads .env and the framework config for a base path
-        // that does not exist in a test run.
-        $app = new Application( null, false );
+        // Hybrid Core 8 needs a base path and never bootstraps on construction,
+        // so a temp path is enough: nothing is read from it.
+        $app = new Application( sys_get_temp_dir() . '/hybrid-tools-qa' );
 
         $app->instance( 'config', new Repository( [] ) );
         $app->alias( 'config', RepositoryContract::class );

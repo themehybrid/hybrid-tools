@@ -24,9 +24,10 @@ use Hybrid\Tools\Config\Loader;
 describe( 'LoadConfiguration', function () {
 
     beforeEach( function () {
-        // `null, false` — same reason as Pest.php: the constructor bootstraps
-        // by default, and we want to drive LoadConfiguration ourselves below.
-        $this->app = new Application( null, false );
+        // The constructor does not bootstrap, so LoadConfiguration is driven
+        // by hand below. The base path is a placeholder: config comes from
+        // useConfigPath().
+        $this->app = new Application( sys_get_temp_dir() . '/hybrid-tools-qa' );
         $this->app->useConfigPath( config_fixture( 'parent' ) );
 
         Container::setInstance( $this->app );
