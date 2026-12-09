@@ -42,6 +42,8 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 - `Hybrid\Tools\Queue\Concerns\ResolvesQueueRoutes`: the bus, queue,
   broadcasting and notification dispatchers read a job's default connection and
   queue through it. It needs hybrid-queue unless `queue.routes` is bound.
+- `Hybrid\Tools\Traits\Localizable::withLocale()` runs a callback in another
+  locale and switches back afterwards. Mailables and notifications use it.
 - `Hybrid\Tools\Js` turns PHP data into a JavaScript value you can print inside
   an inline `<script>` tag. It escapes `<`, `>`, `&`, `'` and `"`, so the data
   cannot close the tag. Use `Js::from( $data )`.
