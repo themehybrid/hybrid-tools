@@ -36,6 +36,9 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
   `CapsuleManagerTrait` traits) is new. It turns a `url` connection setting such as
   `mysql://user:pass@host:3307/db` into driver, host, port and credentials.
   hybrid-database uses it.
+- `Hybrid\Tools\Testing\Fakes\Fake` and the `MatchesProperties` trait. The
+  test fakes in hybrid-bus, hybrid-queue, hybrid-mail and
+  hybrid-notifications build on them.
 - `Hybrid\Tools\Js` turns PHP data into a JavaScript value you can print inside
   an inline `<script>` tag. It escapes `<`, `>`, `&`, `'` and `"`, so the data
   cannot close the tag. Use `Js::from( $data )`.
