@@ -39,6 +39,9 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 - `Hybrid\Tools\Testing\Fakes\Fake` and the `MatchesProperties` trait. The
   test fakes in hybrid-bus, hybrid-queue, hybrid-mail and
   hybrid-notifications build on them.
+- `Hybrid\Tools\Queue\Concerns\ResolvesQueueRoutes`: the bus, queue,
+  broadcasting and notification dispatchers read a job's default connection and
+  queue through it. It needs hybrid-queue unless `queue.routes` is bound.
 - `Hybrid\Tools\Js` turns PHP data into a JavaScript value you can print inside
   an inline `<script>` tag. It escapes `<`, `>`, `&`, `'` and `"`, so the data
   cannot close the tag. Use `Js::from( $data )`.
