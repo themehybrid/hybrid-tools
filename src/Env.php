@@ -128,7 +128,7 @@ class Env {
      * @param bool                 $overwrite
      *
      * @throws \RuntimeException
-     * @throws \Hybrid\Contracts\Filesystem\FileNotFoundException
+     * @throws \Hybrid\Filesystem\Contracts\FileNotFoundException
      */
     public static function writeVariables( array $variables, string $pathToFile, bool $overwrite = false ): void {
         $filesystem = new Filesystem;
@@ -155,7 +155,7 @@ class Env {
      * @param bool   $overwrite
      *
      * @throws \RuntimeException
-     * @throws \Hybrid\Contracts\Filesystem\FileNotFoundException
+     * @throws \Hybrid\Filesystem\Contracts\FileNotFoundException
      */
     public static function writeVariable( string $key, mixed $value, string $pathToFile, bool $overwrite = false ): void {
         $filesystem = new Filesystem;
