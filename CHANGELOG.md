@@ -54,6 +54,11 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 - new classes for code that ports Laravel 13 features: `BinaryCodec`,
   `NamespacedItemResolver`, `UndefinedValue`, `Traits\ReadsClassAttributes` and
   `Exceptions\MathException`
+- `Hybrid\Tools\Dumper\Dumper::register( string $basePath, string $compiledViewPath )`
+  makes `dump()` and `dd()` show the file and line of the call. It uses `CliDumper` when
+  `PHP_SAPI` is `cli` or `phpdbg`, and `HtmlDumper` otherwise. `HtmlDumper` also links the
+  line to the editor set in the `app.editor` config. It does nothing without
+  `symfony/var-dumper`. `symfony/console` is suggested, because `CliDumper` writes through it.
 
 ### Changed
 

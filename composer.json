@@ -34,6 +34,7 @@
 		"doctrine/inflector": "Required to use Str::plural(), Str::singular() and Pluralizer (^2.0).",
 		"league/commonmark": "Required to use Str::markdown() and Stringable::markdown() (^2.8.1).",
 		"ramsey/uuid": "Required to use Str::uuid() and Str::uuid7() (^4.7).",
+		"symfony/console": "Required by the command-line dumper (^7.4.7 || ^8.0).",
 		"symfony/uid": "Required to use Str::ulid() (^7.4 || ^8.0).",
 		"symfony/var-dumper": "Required to use the dump method (^7.4.7).",
 		"themehybrid/hybrid-serializable-closure": "Required to use the Onceable (^1.0).",

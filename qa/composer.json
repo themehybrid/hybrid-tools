@@ -10,6 +10,7 @@
 		"pestphp/pest": "^5.0",
 		"ramsey/uuid": "^4.7",
 		"symfony/uid": "^7.4 || ^8.0.0",
+		"symfony/var-dumper": "^7.4 || ^8.0",
 		"themehybrid/hybrid-contracts": "^3.0",
 		"themehybrid/hybrid-core": "8.0.x-dev",
 		"themehybrid/hybrid-tools": "3.0.x-dev",
