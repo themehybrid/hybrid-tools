@@ -9,10 +9,10 @@ use Hybrid\Tools\WordPress\AdminNotices;
  */
 
 beforeEach( function () {
-    delete_option( 'olay_admin_notices' );
+    delete_option( 'acme_admin_notices' );
     remove_all_actions( 'admin_init' );
     remove_all_actions( 'admin_notices' );
-    remove_all_actions( 'olay_hide_update_notice' );
+    remove_all_actions( 'acme_hide_update_notice' );
     add_filter( 'wp_die_handler', fn() => static function ( $message ) {
         throw new RuntimeException( (string) $message );
     } );
@@ -47,48 +47,48 @@ function on_screen( string $id ): void {
 }
 
 function dismiss_get( string $name, string $nonce ): void {
-    $_GET = [ 'olay-hide-notice' => $name, '_olay_notice_nonce' => $nonce ];
+    $_GET = [ 'acme-hide-notice' => $name, '_acme_notice_nonce' => $nonce ];
 }
 
 it( 'persists add, remove, has and clear through the option', function () {
-    $notices = new AdminNotices( 'olay' );
+    $notices = new AdminNotices( 'acme' );
 
     $notices->add( 'update' );
     $notices->add( 'update' );
     $notices->add( 'other' );
 
-    expect( get_option( 'olay_admin_notices' ) )->toBe( [ 'update', 'other' ] )
-        ->and( ( new AdminNotices( 'olay' ) )->has( 'update' ) )->toBeTrue();
+    expect( get_option( 'acme_admin_notices' ) )->toBe( [ 'update', 'other' ] )
+        ->and( ( new AdminNotices( 'acme' ) )->has( 'update' ) )->toBeTrue();
 
     $notices->remove( 'update' );
-    expect( get_option( 'olay_admin_notices' ) )->toBe( [ 'other' ] )
+    expect( get_option( 'acme_admin_notices' ) )->toBe( [ 'other' ] )
         ->and( $notices->has( 'update' ) )->toBeFalse();
 
     $notices->clear();
-    expect( get_option( 'olay_admin_notices' ) )->toBe( [] );
+    expect( get_option( 'acme_admin_notices' ) )->toBe( [] );
 } );
 
 it( 'keeps a notice another request saved in between', function () {
-    $notices = new AdminNotices( 'olay' );
+    $notices = new AdminNotices( 'acme' );
     $notices->add( 'mine' );
 
-    update_option( 'olay_admin_notices', [ 'mine', 'theirs' ] );
+    update_option( 'acme_admin_notices', [ 'mine', 'theirs' ] );
     $notices->add( 'third' );
 
     expect( $notices->all() )->toBe( [ 'mine', 'theirs', 'third' ] );
 } );
 
 it( 'builds a dismiss URL with the prefixed arg and nonce field', function () {
-    $url = ( new AdminNotices( 'olay' ) )->dismissUrl( 'update' );
+    $url = ( new AdminNotices( 'acme' ) )->dismissUrl( 'update' );
     parse_str( (string) parse_url( html_entity_decode( $url ), PHP_URL_QUERY ), $args );
 
-    expect( $args['olay-hide-notice'] )->toBe( 'update' )
-        ->and( wp_verify_nonce( $args['_olay_notice_nonce'], 'olay_hide_notices_nonce' ) )->toBe( 1 );
+    expect( $args['acme-hide-notice'] )->toBe( 'update' )
+        ->and( wp_verify_nonce( $args['_acme_notice_nonce'], 'acme_hide_notices_nonce' ) )->toBe( 1 );
 } );
 
 it( 'renders only registered, queued notices on allowed screens', function () {
     $out     = [];
-    $notices = ( new AdminNotices( 'olay', 'edit_theme_options', [ 'themes' ] ) )
+    $notices = ( new AdminNotices( 'acme', 'edit_theme_options', [ 'themes' ] ) )
         ->register( 'update', function () use ( &$out ) { $out[] = 'update'; } )
         ->register( 'idle', function () use ( &$out ) { $out[] = 'idle'; } );
     $notices->boot();
@@ -109,7 +109,7 @@ it( 'renders only registered, queued notices on allowed screens', function () {
 } );
 
 it( 'rejects a dismiss with a bad nonce', function () {
-    $notices = new AdminNotices( 'olay' );
+    $notices = new AdminNotices( 'acme' );
     $notices->boot();
     $notices->add( 'update' );
     dismiss_get( 'update', 'forged' );
@@ -119,10 +119,10 @@ it( 'rejects a dismiss with a bad nonce', function () {
 } );
 
 it( 'rejects a dismiss from a user without the capability', function () {
-    $notices = new AdminNotices( 'olay', 'a_capability_nobody_has' );
+    $notices = new AdminNotices( 'acme', 'a_capability_nobody_has' );
     $notices->boot();
     $notices->add( 'update' );
-    dismiss_get( 'update', wp_create_nonce( 'olay_hide_notices_nonce' ) );
+    dismiss_get( 'update', wp_create_nonce( 'acme_hide_notices_nonce' ) );
 
     expect( fn() => do_action( 'admin_init' ) )->toThrow( RuntimeException::class, 'not allowed' )
         ->and( $notices->has( 'update' ) )->toBeTrue();
@@ -130,13 +130,13 @@ it( 'rejects a dismiss from a user without the capability', function () {
 
 it( 'dismisses a notice and fires the hide action', function () {
     $fired = 0;
-    add_action( 'olay_hide_update_notice', function () use ( &$fired ) { $fired++; } );
+    add_action( 'acme_hide_update_notice', function () use ( &$fired ) { $fired++; } );
 
-    $notices = new AdminNotices( 'olay' );
+    $notices = new AdminNotices( 'acme' );
     $notices->register( 'update', static function () {} );
     $notices->boot();
     $notices->add( 'update' );
-    dismiss_get( 'update', wp_create_nonce( 'olay_hide_notices_nonce' ) );
+    dismiss_get( 'update', wp_create_nonce( 'acme_hide_notices_nonce' ) );
 
     do_action( 'admin_init' );
 
@@ -147,15 +147,15 @@ it( 'dismisses a notice and fires the hide action', function () {
 
 it( 'ignores a dismiss for a notice that was never registered', function () {
     $fired = 0;
-    add_action( 'olay_hide_anything_notice', function () use ( &$fired ) { $fired++; } );
+    add_action( 'acme_hide_anything_notice', function () use ( &$fired ) { $fired++; } );
 
     // User meta outlives a run, so clear what an earlier run may have left.
     delete_user_meta( get_current_user_id(), 'dismissed_anything_notice' );
 
-    $notices = new AdminNotices( 'olay' );
+    $notices = new AdminNotices( 'acme' );
     $notices->boot();
     $notices->add( 'anything' );
-    dismiss_get( 'anything', wp_create_nonce( 'olay_hide_notices_nonce' ) );
+    dismiss_get( 'anything', wp_create_nonce( 'acme_hide_notices_nonce' ) );
 
     do_action( 'admin_init' );
 
