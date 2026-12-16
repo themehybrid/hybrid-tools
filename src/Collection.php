@@ -4,10 +4,12 @@ namespace Hybrid\Tools;
 
 use ArrayAccess;
 use ArrayIterator;
+use Collator;
 use Hybrid\Contracts\CanBeEscapedWhenCastToString;
 use Hybrid\Tools\Traits\EnumeratesValues;
 use Hybrid\Tools\Traits\Macroable;
 use InvalidArgumentException;
+use SortDirection;
 use stdClass;
 use Traversable;
 
@@ -41,6 +43,17 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
+     * Create a new instance of the collection.
+     *
+     * @param \Hybrid\Contracts\Arrayable<TKey, TValue>|iterable<TKey, TValue>|null $items
+     *
+     * @return static
+     */
+    protected function newInstance( $items = [] ) {
+        return new static($items);
+    }
+
+    /**
      * Create a collection with the given range.
      *
      * @param int $from
@@ -49,8 +62,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @return static<int, int>
      */
-    public static function range( $from, $to, $step = 1 ) {
-        return new static( range( $from, $to, $step ) );
+    public static function range( $from, $to, $step = 1, ...$args ) {
+        return new static(range($from, $to, $step), ...$args);
     }
 
     /**
@@ -95,10 +108,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $values->get( $middle );
         }
 
-        return ( new static( [
-            $values->get( $middle - 1 ),
-            $values->get( $middle ),
-        ] ) )->average();
+        return $this->newInstance([
+            $values->get($middle - 1),
+            $values->get($middle),
+        ])->average();
     }
 
     /**
@@ -109,22 +122,33 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return array<int, float|int>|null
      */
     public function mode( $key = null ) {
-        if ( $this->count() === 0 ) {
+        $collection = ( isset($key) ? $this->pluck($key) : $this )
+            ->reject(fn( $item ) => is_null($item));
+
+        if ( $collection->isEmpty() ) {
             return;
         }
 
-        $collection = isset( $key ) ? $this->pluck( $key ) : $this;
+        $counts = $this->newInstance();
 
-        $counts = new static;
+        $floats = [];
 
-        $collection->each( fn( $value ) => $counts[ $value ] = isset( $counts[ $value ] ) ? $counts[ $value ] + 1 : 1 );
+        $collection->each(function ( $value ) use ( $counts, &$floats ) {
+            if ( is_float($value) ) {
+                $floats[ $key = (string) $value ] = $value;
+            } else {
+                $key = $value;
+            }
+
+            $counts[ $key ] = isset($counts[ $key ]) ? $counts[ $key ] + 1 : 1;
+        });
 
         $sorted = $counts->sort();
 
         $highestValue = $sorted->last();
 
-        return $sorted->filter( fn( $value ) => $value == $highestValue )
-            ->sort()->keys()->all();
+        return $sorted->filter(fn( $value ) => $value == $highestValue)
+            ->sort()->keys()->map(fn( $key ) => is_string($key) ? $floats[ $key ] ?? $key : $key)->all();
     }
 
     /**
@@ -133,7 +157,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, mixed>
      */
     public function collapse() {
-        return new static( Arr::collapse( $this->items ) );
+        return $this->newInstance(Arr::collapse($this->items));
     }
 
     /**
@@ -143,26 +167,26 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function collapseWithKeys() {
         if ( ! $this->items ) {
-            return new static;
+            return $this->newInstance();
         }
 
         $results = [];
 
-        foreach ( $this->items as $key => $values ) {
-            if ( $values instanceof Collection ) {
+        foreach ( $this->items as $values ) {
+            if ( $values instanceof Enumerable ) {
                 $values = $values->all();
             } elseif ( ! is_array( $values ) ) {
                 continue;
             }
 
-            $results[ $key ] = $values;
+            $results[] = $values;
         }
 
         if ( ! $results ) {
-            return new static;
+            return $this->newInstance();
         }
 
-        return new static( array_replace( ...$results ) );
+        return $this->newInstance(array_replace(...$results));
     }
 
     /**
@@ -199,8 +223,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->contains( fn( $item ) => data_get( $item, $key ) === $value );
         }
 
-        if ( $this->useAsCallable( $key ) ) {
-            return ! is_null( $this->first( $key ) );
+        if ( $this->useAsCallable($key) ) {
+            return array_any($this->items, $key);
         }
 
         return in_array( $key, $this->items, true );
@@ -243,9 +267,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, array<int, TValue|TCrossJoinValue>>
      */
     public function crossJoin( ...$lists ) {
-        return new static( Arr::crossJoin(
-            $this->items, ...array_map( $this->getArrayableItems( ...), $lists )
-        ) );
+        return $this->newInstance(Arr::crossJoin(
+            $this->items, ...array_map($this->getArrayableItems(...), $lists)
+        ));
     }
 
     /**
@@ -256,7 +280,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function diff( $items ) {
-        return new static( array_diff( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_diff($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -268,7 +292,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function diffUsing( $items, callable $callback ) {
-        return new static( array_udiff( $this->items, $this->getArrayableItems( $items ), $callback ) );
+        return $this->newInstance(array_udiff($this->items, $this->getArrayableItems($items), $callback));
     }
 
     /**
@@ -279,7 +303,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function diffAssoc( $items ) {
-        return new static( array_diff_assoc( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_diff_assoc($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -291,7 +315,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function diffAssocUsing( $items, callable $callback ) {
-        return new static( array_diff_uassoc( $this->items, $this->getArrayableItems( $items ), $callback ) );
+        return $this->newInstance(array_diff_uassoc($this->items, $this->getArrayableItems($items), $callback));
     }
 
     /**
@@ -302,7 +326,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function diffKeys( $items ) {
-        return new static( array_diff_key( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_diff_key($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -314,7 +338,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function diffKeysUsing( $items, callable $callback ) {
-        return new static( array_diff_ukey( $this->items, $this->getArrayableItems( $items ), $callback ) );
+        return $this->newInstance(array_diff_ukey($this->items, $this->getArrayableItems($items), $callback));
     }
 
     /**
@@ -334,7 +358,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $compare = $this->duplicateComparator( $strict );
 
-        $duplicates = new static;
+        $duplicates = $this->newInstance();
 
         foreach ( $items as $key => $value ) {
             if ( $uniqueItems->isNotEmpty() && $compare( $value, $uniqueItems->first() ) ) {
@@ -383,8 +407,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function except( $keys ) {
-        if ( is_null( $keys ) ) {
-            return new static( $this->items );
+        if ( is_null($keys) ) {
+            return $this->newInstance($this->items);
         }
 
         if ( $keys instanceof Enumerable ) {
@@ -393,7 +417,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $keys = func_get_args();
         }
 
-        return new static( Arr::except( $this->items, $keys ) );
+        return $this->newInstance(Arr::except($this->items, $keys));
     }
 
     /**
@@ -405,10 +429,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function filter( ?callable $callback = null ) {
         if ( $callback ) {
-            return new static( Arr::where( $this->items, $callback ) );
+            return $this->newInstance(Arr::where($this->items, $callback));
         }
 
-        return new static( array_filter( $this->items ) );
+        return $this->newInstance(array_filter($this->items));
     }
 
     /**
@@ -433,7 +457,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, mixed>
      */
     public function flatten( $depth = INF ) {
-        return new static( Arr::flatten( $this->items, $depth ) );
+        return $this->newInstance(Arr::flatten($this->items, $depth));
     }
 
     /**
@@ -442,7 +466,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TValue, TKey>
      */
     public function flip() {
-        return new static( array_flip( $this->items ) );
+        return $this->newInstance(array_flip($this->items));
     }
 
     /**
@@ -489,6 +513,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @param TGetOrPutValue|(\Closure(): TGetOrPutValue) $value
      *
      * @return TValue|TGetOrPutValue
+     *
+     * @phpstan-this-out static<TKey, TValue|TGetOrPutValue>
      */
     public function getOrPut( $key, $value ) {
         if ( array_key_exists( $key ?? '', $this->items ) ) {
@@ -501,22 +527,11 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
-     * Group an associative array by a field or using a callback.
-     *
-     * @template TGroupKey of array-key|\UnitEnum|\Stringable
-     *
-     * @param (callable(TValue, TKey): TGroupKey)|array|string $groupBy
-     * @param bool                                             $preserveKeys
-     *
-     * @return static<
-     * ($groupBy is (array|string)
-     * ? array-key
-     * : (TGroupKey is \UnitEnum ? array-key : (TGroupKey is \Stringable ? string : TGroupKey))),
-     * static<($preserveKeys is true ? TKey : int), ($groupBy is array ? mixed : TValue)>
-     * >
+     * {@inheritDoc}
      */
+    #[\Override]
     public function groupBy( $groupBy, $preserveKeys = false ) {
-        if ( ! $this->useAsCallable( $groupBy ) && is_array( $groupBy ) ) {
+        if ( ! $this->useAsCallable($groupBy) && is_array($groupBy) ) {
             $nextGroups = $groupBy;
 
             $groupBy = array_shift( $nextGroups );
@@ -542,15 +557,15 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
                     default => $groupKey,
                 };
 
-                if ( ! array_key_exists( $groupKey, $results ) ) {
-                    $results[ $groupKey ] = new static;
+                if ( ! array_key_exists($groupKey, $results) ) {
+                    $results[ $groupKey ] = $this->newInstance();
                 }
 
                 $results[ $groupKey ]->offsetSet( $preserveKeys ? $key : null, $value );
             }
         }
 
-        $result = new static( $results );
+        $result = $this->newInstance($results);
 
         if ( ! empty( $nextGroups ) ) {
             return $result->map->groupBy( $nextGroups, $preserveKeys );
@@ -560,16 +575,11 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
-     * Key an associative array by a field or using a callback.
-     *
-     * @template TNewKey of array-key|\UnitEnum
-     *
-     * @param (callable(TValue, TKey): TNewKey)|array|string $keyBy
-     *
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is \UnitEnum ? array-key : TNewKey)), TValue>
+     * {@inheritDoc}
      */
+    #[\Override]
     public function keyBy( $keyBy ) {
-        $keyBy = $this->valueRetriever( $keyBy );
+        $keyBy = $this->valueRetriever($keyBy);
 
         $results = [];
 
@@ -584,10 +594,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
                 $resolvedKey = (string) $resolvedKey;
             }
 
+            if ( is_null($resolvedKey) ) {
+                $resolvedKey = (string) $resolvedKey;
+            }
+
             $results[ $resolvedKey ] = $item;
         }
 
-        return new static( $results );
+        return $this->newInstance($results);
     }
 
     /**
@@ -650,7 +664,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function intersect( $items ) {
-        return new static( array_intersect( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_intersect($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -662,7 +676,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function intersectUsing( $items, callable $callback ) {
-        return new static( array_uintersect( $this->items, $this->getArrayableItems( $items ), $callback ) );
+        return $this->newInstance(array_uintersect($this->items, $this->getArrayableItems($items), $callback));
     }
 
     /**
@@ -673,7 +687,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function intersectAssoc( $items ) {
-        return new static( array_intersect_assoc( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_intersect_assoc($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -685,7 +699,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function intersectAssocUsing( $items, callable $callback ) {
-        return new static( array_intersect_uassoc( $this->items, $this->getArrayableItems( $items ), $callback ) );
+        return $this->newInstance(array_intersect_uassoc($this->items, $this->getArrayableItems($items), $callback));
     }
 
     /**
@@ -696,9 +710,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function intersectByKeys( $items ) {
-        return new static( array_intersect_key(
-            $this->items, $this->getArrayableItems( $items )
-        ) );
+        return $this->newInstance(array_intersect_key(
+            $this->items, $this->getArrayableItems($items)
+        ));
     }
 
     /**
@@ -761,7 +775,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->last();
         }
 
-        $collection = new static( $this->items );
+        $collection = $this->newInstance($this->items);
 
         $finalItem = $collection->pop();
 
@@ -774,7 +788,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, TKey>
      */
     public function keys() {
-        return new static( array_keys( $this->items ) );
+        return $this->newInstance(array_keys($this->items));
     }
 
     /**
@@ -800,7 +814,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<array-key, mixed>
      */
     public function pluck( $value, $key = null ) {
-        return new static( Arr::pluck( $this->items, $value, $key ) );
+        return $this->newInstance(Arr::pluck($this->items, $value, $key));
     }
 
     /**
@@ -813,7 +827,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TKey, TMapValue>
      */
     public function map( callable $callback ) {
-        return new static( Arr::map( $this->items, $callback ) );
+        return $this->newInstance(Arr::map($this->items, $callback));
     }
 
     /**
@@ -845,7 +859,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $dictionary[ $key ][] = $value;
         }
 
-        return new static( $dictionary );
+        return $this->newInstance($dictionary);
     }
 
     /**
@@ -861,7 +875,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TMapWithKeysKey, TMapWithKeysValue>
      */
     public function mapWithKeys( callable $callback ) {
-        return new static( Arr::mapWithKeys( $this->items, $callback ) );
+        return $this->newInstance(Arr::mapWithKeys($this->items, $callback));
     }
 
     /**
@@ -874,7 +888,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TKey, TValue|TMergeValue>
      */
     public function merge( $items ) {
-        return new static( array_merge( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_merge($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -887,7 +901,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TKey, TValue|TMergeRecursiveValue>
      */
     public function mergeRecursive( $items ) {
-        return new static( array_merge_recursive( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_merge_recursive($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -898,7 +912,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function multiply( int $multiplier ) {
-        $new = new static;
+        $new = $this->newInstance();
 
         for ( $i = 0; $i < $multiplier; $i++ ) {
             $new->push( ...$this->items );
@@ -917,7 +931,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TValue, TCombineValue>
      */
     public function combine( $values ) {
-        return new static( array_combine( $this->all(), $this->getArrayableItems( $values ) ) );
+        return $this->newInstance(array_combine($this->all(), $this->getArrayableItems($values)));
     }
 
     /**
@@ -928,7 +942,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function union( $items ) {
-        return new static( $this->items + $this->getArrayableItems( $items ) );
+        return $this->newInstance($this->items + $this->getArrayableItems($items));
     }
 
     /**
@@ -958,7 +972,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $position++;
         }
 
-        return new static( $new );
+        return $this->newInstance($new);
     }
 
     /**
@@ -969,8 +983,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function only( $keys ) {
-        if ( is_null( $keys ) ) {
-            return new static( $this->items );
+        if ( is_null($keys) ) {
+            return $this->newInstance($this->items);
         }
 
         if ( $keys instanceof Enumerable ) {
@@ -979,19 +993,19 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $keys = is_array( $keys ) ? $keys : func_get_args();
 
-        return new static( Arr::only( $this->items, $keys ) );
+        return $this->newInstance(Arr::only($this->items, $keys));
     }
 
     /**
      * Select specific values from the items within the collection.
      *
-     * @param \Hybrid\Tools\Enumerable<array-key, TKey>|array<array-key, TKey>|string|null $keys
+     * @param \Hybrid\Tools\Enumerable<int, string>|list<string>|string|null $keys
      *
      * @return static
      */
     public function select( $keys ) {
-        if ( is_null( $keys ) ) {
-            return new static( $this->items );
+        if ( is_null($keys) ) {
+            return $this->newInstance($this->items);
         }
 
         if ( $keys instanceof Enumerable ) {
@@ -1000,7 +1014,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $keys = is_array( $keys ) ? $keys : func_get_args();
 
-        return new static( Arr::select( $this->items, $keys ) );
+        return $this->newInstance(Arr::select($this->items, $keys));
     }
 
     /**
@@ -1011,8 +1025,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return ($count is 1 ? TValue|null : static<int, TValue>)
      */
     public function pop( $count = 1 ) {
-        if ( 1 > $count ) {
-            return new static;
+        if ( $count < 1 ) {
+            return $this->newInstance();
         }
 
         if ( 1 === $count ) {
@@ -1020,7 +1034,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ( $this->isEmpty() ) {
-            return new static;
+            return $this->newInstance();
         }
 
         $results = [];
@@ -1031,16 +1045,18 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $results[] = array_pop( $this->items );
         }
 
-        return new static( $results );
+        return $this->newInstance($results);
     }
 
     /**
      * Push an item onto the beginning of the collection.
      *
-     * @param TValue $value
-     * @param TKey   $key
+     * @param TValue    $value
+     * @param TKey|null $key
      *
      * @return $this
+     *
+     * @phpstan-this-out ($key is null ? static<TKey|int, TValue> : $this)
      */
     public function prepend( $value, $key = null ) {
         $this->items = Arr::prepend( $this->items, ...( func_num_args() > 1 ? func_get_args() : [ $value ] ) );
@@ -1054,6 +1070,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @param TValue ...$values
      *
      * @return $this
+     *
+     * @phpstan-this-out static<TKey|int, TValue>
      */
     public function push( ...$values ) {
         foreach ( $values as $value ) {
@@ -1069,6 +1087,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @param TValue ...$values
      *
      * @return $this
+     *
+     * @phpstan-this-out static<TKey|int, TValue>
      */
     public function unshift( ...$values ) {
         array_unshift( $this->items, ...$values );
@@ -1087,7 +1107,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<TKey|TConcatKey, TValue|TConcatValue>
      */
     public function concat( $source ) {
-        $result = new static( $this );
+        $result = $this->newInstance($this);
 
         foreach ( $source as $item ) {
             $result->push( $item );
@@ -1113,10 +1133,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Put an item in the collection by key.
      *
-     * @param TKey   $key
-     * @param TValue $value
+     * @template TPutValue
+     *
+     * @param TKey      $key
+     * @param TPutValue $value
      *
      * @return $this
+     *
+     * @phpstan-this-out static<TKey, TValue|TPutValue>
      */
     public function put( $key, $value ) {
         $this->offsetSet( $key, $value );
@@ -1139,11 +1163,11 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return Arr::random( $this->items );
         }
 
-        if ( is_callable( $number ) ) {
-            return new static( Arr::random( $this->items, $number( $this ), $preserveKeys ) );
+        if ( is_callable($number) ) {
+            return $this->newInstance(Arr::random($this->items, $number($this), $preserveKeys));
         }
 
-        return new static( Arr::random( $this->items, $number, $preserveKeys ) );
+        return $this->newInstance(Arr::random($this->items, $number, $preserveKeys));
     }
 
     /**
@@ -1154,7 +1178,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function replace( $items ) {
-        return new static( array_replace( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_replace($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -1165,7 +1189,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function replaceRecursive( $items ) {
-        return new static( array_replace_recursive( $this->items, $this->getArrayableItems( $items ) ) );
+        return $this->newInstance(array_replace_recursive($this->items, $this->getArrayableItems($items)));
     }
 
     /**
@@ -1174,7 +1198,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function reverse() {
-        return new static( array_reverse( $this->items, true ) );
+        return $this->newInstance(array_reverse($this->items, true));
     }
 
     /**
@@ -1255,16 +1279,16 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             throw new InvalidArgumentException( 'Number of shifted items may not be less than zero.' );
         }
 
-        if ( $this->isEmpty() ) {
-            return null;
-        }
-
-        if ( 0 === $count ) {
-            return new static;
+        if ( $count === 0 ) {
+            return $this->newInstance();
         }
 
         if ( 1 === $count ) {
             return array_shift( $this->items );
+        }
+
+        if ( $this->isEmpty() ) {
+            return $this->newInstance();
         }
 
         $results = [];
@@ -1275,7 +1299,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $results[] = array_shift( $this->items );
         }
 
-        return new static( $results );
+        return $this->newInstance($results);
     }
 
     /**
@@ -1284,7 +1308,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function shuffle() {
-        return new static( Arr::shuffle( $this->items ) );
+        return $this->newInstance(Arr::shuffle($this->items));
     }
 
     /**
@@ -1328,7 +1352,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function skipUntil( $value ) {
-        return new static( $this->lazy()->skipUntil( $value )->all() );
+        return $this->newInstance($this->lazy()->skipUntil($value)->all());
     }
 
     /**
@@ -1339,7 +1363,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function skipWhile( $value ) {
-        return new static( $this->lazy()->skipWhile( $value )->all() );
+        return $this->newInstance($this->lazy()->skipWhile($value)->all());
     }
 
     /**
@@ -1351,7 +1375,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function slice( $offset, $length = null ) {
-        return new static( array_slice( $this->items, $offset, $length, true ) );
+        return $this->newInstance(array_slice($this->items, $offset, $length, true));
     }
 
     /**
@@ -1369,10 +1393,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ( $this->isEmpty() ) {
-            return new static;
+            return $this->newInstance();
         }
 
-        $groups = new static;
+        $groups = $this->newInstance();
 
         $groupSize = floor( $this->count() / $numberOfGroups );
 
@@ -1388,7 +1412,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             }
 
             if ( $size ) {
-                $groups->push( new static( array_slice( $this->items, $start, $size ) ) );
+                $groups->push($this->newInstance(array_slice($this->items, $start, $size)));
 
                 $start += $size;
             }
@@ -1467,9 +1491,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the first item in the collection but throw an exception if no matching items exist.
      *
-     * @param (callable(TValue, TKey): bool)|string $key
-     * @param mixed                                 $operator
-     * @param mixed                                 $value
+     * @param (callable(TValue, TKey): bool)|string|null $key
+     * @param mixed                                      $operator
+     * @param mixed                                      $value
      *
      * @return TValue
      *
@@ -1500,17 +1524,17 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return ($preserveKeys is true ? static<int, static> : static<int, static<int, TValue>>)
      */
     public function chunk( $size, $preserveKeys = true ) {
-        if ( 0 >= $size ) {
-            return new static;
+        if ( $size <= 0 ) {
+            return $this->newInstance();
         }
 
         $chunks = [];
 
-        foreach ( array_chunk( $this->items, $size, $preserveKeys ) as $chunk ) {
-            $chunks[] = new static( $chunk );
+        foreach ( array_chunk($this->items, $size, $preserveKeys) as $chunk ) {
+            $chunks[] = $this->newInstance($chunk);
         }
 
-        return new static( $chunks );
+        return $this->newInstance($chunks);
     }
 
     /**
@@ -1521,8 +1545,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, static<TKey, TValue>>
      */
     public function chunkWhile( callable $callback ) {
-        return new static(
-            $this->lazy()->chunkWhile( $callback )->mapInto( static::class )
+        return $this->newInstance(
+            $this->lazy()->chunkWhile($callback)->mapInto(static::class)
         );
     }
 
@@ -1540,13 +1564,13 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             ? uasort( $items, $callback )
             : asort( $items, $callback ?? SORT_REGULAR );
 
-        return new static( $items );
+        return $this->newInstance($items);
     }
 
     /**
      * Sort items in descending order.
      *
-     * @param int $options
+     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE> $options
      *
      * @return static
      */
@@ -1555,15 +1579,15 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         arsort( $items, $options );
 
-        return new static( $items );
+        return $this->newInstance($items);
     }
 
     /**
      * Sort the collection using the given callback.
      *
-     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, string}>|(callable(TValue, TKey): mixed)|string $callback
-     * @param int                                                                                                                                                     $options
-     * @param bool                                                                                                                                                    $descending
+     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, SortDirection|'asc'|'desc'}>|(callable(TValue, TKey): mixed)|string|int $callback
+     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE>                                                                               $options
+     * @param SortDirection|bool                                                                                                                                                              $descending
      *
      * @return static
      */
@@ -1583,8 +1607,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $results[ $key ] = $callback( $value, $key );
         }
 
-        $descending ? arsort( $results, $options )
-            : asort( $results, $options );
+        match ( $descending ) {
+            false, SortDirection::Ascending => asort($results, $options),
+            true, SortDirection::Descending => arsort($results, $options),
+        };
 
         // Once we have sorted all of the keys in the array, we will loop through them
         // and grab the corresponding model so we can set the underlying items list
@@ -1593,36 +1619,42 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $results[ $key ] = $this->items[ $key ];
         }
 
-        return new static( $results );
+        return $this->newInstance($results);
     }
 
     /**
      * Sort the collection using multiple comparisons.
      *
-     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, string}> $comparisons
-     * @param int                                                                                                              $options
+     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, SortDirection|'asc'|'desc'}> $comparisons
+     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE>                                    $options
      *
      * @return static
      */
     protected function sortByMany( array $comparisons = [], int $options = SORT_REGULAR ) {
         $items = $this->items;
 
-        uasort( $items, function ( $a, $b ) use ( $comparisons, $options ) {
+        $php86            = version_compare(PHP_VERSION, '8.6.0', '>=');
+        $sortLocaleString = $php86 === true ? 5 : SORT_LOCALE_STRING;
+
+        uasort($items, function ( $a, $b ) use ( $comparisons, $options, $php86, $sortLocaleString ) {
             foreach ( $comparisons as $comparison ) {
-                $comparison = Arr::wrap( $comparison );
+                $comparison = Arr::wrap($comparison);
 
                 $prop = $comparison[0];
 
-                $ascending = Arr::get( $comparison, 1, true ) === true ||
-                    Arr::get( $comparison, 1, true ) === 'asc';
+                $direction = match ( Arr::get($comparison, 1, true) ) {
+                    true, 'asc', SortDirection::Ascending => SortDirection::Ascending,
+                    false, 'desc', SortDirection::Descending => SortDirection::Descending,
+                    default => SortDirection::Descending, // for backwards compatibility
+                };
 
                 if ( ! is_string( $prop ) && is_callable( $prop ) ) {
                     $result = $prop( $a, $b );
                 } else {
                     $values = [ data_get( $a, $prop ), data_get( $b, $prop ) ];
 
-                    if ( ! $ascending ) {
-                        $values = array_reverse( $values );
+                    if ( $direction === SortDirection::Descending ) {
+                        $values = array_reverse($values);
                     }
 
                     if ( SORT_FLAG_CASE === ( $options & SORT_FLAG_CASE ) ) {
@@ -1631,10 +1663,12 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
                             : strcasecmp( $values[0], $values[1] );
                     } else {
                         $result = match ( $options ) {
-                            SORT_NUMERIC => (int) $values[0] <=> (int) $values[1],
-                            SORT_STRING => strcmp( $values[0], $values[1] ),
-                            SORT_NATURAL => strnatcmp( (string) $values[0], (string) $values[1] ),
-                            SORT_LOCALE_STRING => strcoll( $values[0], $values[1] ),
+                            SORT_NUMERIC => (float) $values[0] <=> (float) $values[1],
+                            SORT_STRING => strcmp($values[0], $values[1]),
+                            SORT_NATURAL => strnatcmp( (string) $values[0], (string) $values[1]),
+                            $sortLocaleString => $php86 === true
+                                ? Collator::create('')->compare($values[0], $values[1])
+                                : strcoll($values[0], $values[1]),
                             default => $values[0] <=> $values[1],
                         };
                     }
@@ -1648,14 +1682,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             }
         } );
 
-        return new static( $items );
+        return $this->newInstance($items);
     }
 
     /**
      * Sort the collection in descending order using the given callback.
      *
-     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, string}>|(callable(TValue, TKey): mixed)|string $callback
-     * @param int                                                                                                                                                     $options
+     * @param array<array-key, (callable(TValue, TValue): mixed)|(callable(TValue, TKey): mixed)|string|array{string, SortDirection|'asc'|'desc'}>|(callable(TValue, TKey): mixed)|string|int $callback
+     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE>                                                                               $options
      *
      * @return static
      */
@@ -1664,7 +1698,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             foreach ( $callback as $index => $key ) {
                 $comparison = Arr::wrap( $key );
 
-                $comparison[1] = 'desc';
+                $comparison[1] = SortDirection::Descending;
 
                 $callback[ $index ] = $comparison;
             }
@@ -1676,28 +1710,31 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Sort the collection keys.
      *
-     * @param int  $options
-     * @param bool $descending
+     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE> $options
+     * @param SortDirection|bool                                                                                $descending
      *
      * @return static
      */
     public function sortKeys( $options = SORT_REGULAR, $descending = false ) {
         $items = $this->items;
 
-        $descending ? krsort( $items, $options ) : ksort( $items, $options );
+        match ( $descending ) {
+            false, SortDirection::Ascending => ksort($items, $options),
+            true, SortDirection::Descending => krsort($items, $options),
+        };
 
-        return new static( $items );
+        return $this->newInstance($items);
     }
 
     /**
      * Sort the collection keys in descending order.
      *
-     * @param int $options
+     * @param int-mask-of<SORT_REGULAR|SORT_NUMERIC|SORT_STRING|SORT_LOCALE_STRING|SORT_NATURAL|SORT_FLAG_CASE> $options
      *
      * @return static
      */
     public function sortKeysDesc( $options = SORT_REGULAR ) {
-        return $this->sortKeys( $options, true );
+        return $this->sortKeys($options, SortDirection::Descending);
     }
 
     /**
@@ -1712,7 +1749,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         uksort( $items, $callback );
 
-        return new static( $items );
+        return $this->newInstance($items);
     }
 
     /**
@@ -1726,10 +1763,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function splice( $offset, $length = null, $replacement = [] ) {
         if ( func_num_args() === 1 ) {
-            return new static( array_splice( $this->items, $offset ) );
+            return $this->newInstance(array_splice($this->items, $offset));
         }
 
-        return new static( array_splice( $this->items, $offset, $length, $this->getArrayableItems( $replacement ) ) );
+        return $this->newInstance(array_splice($this->items, $offset, $length, $this->getArrayableItems($replacement)));
     }
 
     /**
@@ -1755,7 +1792,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function takeUntil( $value ) {
-        return new static( $this->lazy()->takeUntil( $value )->all() );
+        return $this->newInstance($this->lazy()->takeUntil($value)->all());
     }
 
     /**
@@ -1766,7 +1803,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function takeWhile( $value ) {
-        return new static( $this->lazy()->takeWhile( $value )->all() );
+        return $this->newInstance($this->lazy()->takeWhile($value)->all());
     }
 
     /**
@@ -1794,7 +1831,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function dot( $depth = INF ) {
-        return new static( Arr::dot( $this->all(), '', $depth ) );
+        return $this->newInstance(Arr::dot($this->all(), '', $depth));
     }
 
     /**
@@ -1803,7 +1840,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function undot() {
-        return new static( Arr::undot( $this->all() ) );
+        return $this->newInstance(Arr::undot($this->all()));
     }
 
     /**
@@ -1815,8 +1852,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static
      */
     public function unique( $key = null, $strict = false ) {
-        if ( is_null( $key ) && false === $strict ) {
-            return new static( array_unique( $this->items, SORT_REGULAR ) );
+        if ( is_null($key) && $strict === false ) {
+            return $this->newInstance(array_unique($this->items, SORT_REGULAR));
         }
 
         $callback = $this->valueRetriever( $key );
@@ -1838,7 +1875,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, TValue>
      */
     public function values() {
-        return new static( array_values( $this->items ) );
+        return $this->newInstance(array_values($this->items));
     }
 
     /**
@@ -1856,9 +1893,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     public function zip( $items ) {
         $arrayableItems = array_map( fn( $items ) => $this->getArrayableItems( $items ), func_get_args() );
 
-        $params = array_merge( [ fn() => new static( func_get_args() ), $this->items ], $arrayableItems );
+        $params = array_merge([ fn() => $this->newInstance(func_get_args()), $this->items ], $arrayableItems);
 
-        return new static( array_map( ...$params ) );
+        return $this->newInstance(array_map(...$params));
     }
 
     /**
@@ -1872,7 +1909,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<int, TValue|TPadValue>
      */
     public function pad( $size, $value ) {
-        return new static( array_pad( $this->items, $size, $value ) );
+        return $this->newInstance(array_pad($this->items, $size, $value));
     }
 
     /**
@@ -1894,14 +1931,11 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
-     * Count the number of items in the collection by a field or using a callback.
-     *
-     * @param (callable(TValue, TKey): array-key)|string|null $countBy
-     *
-     * @return static<array-key, int>
+     * {@inheritDoc}
      */
+    #[\Override]
     public function countBy( $countBy = null ) {
-        return new static( $this->lazy()->countBy( $countBy )->all() );
+        return $this->newInstance($this->lazy()->countBy($countBy)->all());
     }
 
     /**
@@ -1911,6 +1945,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @param mixed  $value Deprecated: This parameter will be removed in a future release.
      *
      * @return $this
+     *
+     * @phpstan-this-out static<TKey|int, TValue>
      */
     public function add( $item, $value = null ) {
 
@@ -1938,59 +1974,59 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine if an item exists at an offset.
      *
-     * @param TKey $key
+     * @param TKey $offset
      */
-    public function offsetExists( $key ): bool {
-        return isset( $this->items[ $key ] );
+    public function offsetExists( $offset ): bool {
+        return isset($this->items[ $offset ]);
     }
 
     /**
      * Get an item at a given offset.
      *
-     * @param TKey $key
+     * @param TKey $offset
      *
      * @return TValue
      */
-    public function offsetGet( $key ): mixed {
-        return $this->items[ $key ];
+    public function offsetGet( $offset ): mixed {
+        return $this->items[ $offset ];
     }
 
     /**
      * Set the item at a given offset.
      *
-     * @param TKey|null $key
+     * @param TKey|null $offset
      * @param TValue    $value
      */
-    public function offsetSet( $key, $value ): void {
-        if ( is_null( $key ) ) {
+    public function offsetSet( $offset, $value ): void {
+        if ( is_null($offset) ) {
             $this->items[] = $value;
         } else {
-            $this->items[ $key ] = $value;
+            $this->items[ $offset ] = $value;
         }
     }
 
     /**
      * Unset the item at a given offset.
      *
-     * @param TKey $key
+     * @param TKey $offset
      */
-    public function offsetUnset( $key ): void {
-        unset( $this->items[ $key ] );
+    public function offsetUnset( $offset ): void {
+        unset($this->items[ $offset ]);
     }
 
     /**
      * Remove an item from the collection by key.
      *
-     * @param \Hybrid\Contracts\Arrayable<array-key, TValue>|iterable<array-key, TKey>|TKey $keys
+     * @param \Hybrid\Contracts\Arrayable<array-key, TValue>|iterable<array-key, TValue>|TKey $keys
      *
      * @return $this
      *
-     * @deprecated Use forget() instead.
+     * @deprecated Use forget().
      */
     public function remove( $keys ) {
         @trigger_error( __METHOD__ . '() is deprecated, use Collection::forget().', E_USER_DEPRECATED );
 
-        this->forget( $keys );
+        $this->forget( $keys );
 
         return $this;
     }

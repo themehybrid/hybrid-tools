@@ -19,25 +19,26 @@
 		"forum": "https://themehybrid.com/board/forums/hybrid-core"
 	},
 	"require": {
-		"php": ">=8.2",
+		"php": ">=8.3",
 		"ext-ctype": "*",
 		"ext-filter": "*",
-		"league/commonmark": "^2.8.1",
 		"nesbot/carbon": "^3.8.4",
-		"ramsey/uuid": "^4.7",
-		"symfony/polyfill-php83": "^1.33",
 		"symfony/polyfill-php84": "^1.33",
 		"symfony/polyfill-php85": "^1.33",
-		"symfony/uid": "^7.4 || ^8.0.0",
-		"vlucas/phpdotenv": "^5.6.1",
 		"voku/portable-ascii": "^2.0.2"
 	},
 	"replace": {
 		"spatie/once": "*"
 	},
 	"suggest": {
+		"doctrine/inflector": "Required to use Str::plural(), Str::singular() and Pluralizer (^2.0).",
+		"league/commonmark": "Required to use Str::markdown() and Stringable::markdown() (^2.8.1).",
+		"ramsey/uuid": "Required to use Str::uuid() and Str::uuid7() (^4.7).",
+		"symfony/console": "Required by the command-line dumper (^7.4.7 || ^8.0).",
+		"symfony/uid": "Required to use Str::ulid() (^7.4 || ^8.0).",
 		"symfony/var-dumper": "Required to use the dump method (^7.4.7).",
-		"themehybrid/hybrid-serializable-closure": "Required to use the Onceable (^1.0)."
+		"themehybrid/hybrid-serializable-closure": "Required to use the Onceable (^1.0).",
+		"vlucas/phpdotenv": "Required to load .env files; without it Env reads only the server environment (^5.6.1)."
 	},
 	"minimum-stability": "dev",
 	"prefer-stable": true,
@@ -55,7 +56,7 @@
 	},
 	"extra": {
 		"branch-alias": {
-			"dev-master": "2.0.x-dev"
+			"dev-master": "3.0.x-dev"
 		}
 	},
 	"scripts": {

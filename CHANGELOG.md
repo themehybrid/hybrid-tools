@@ -2,6 +2,91 @@
 
 You can see the changes made via the [commit log](https://github.com/themehybrid/hybrid-tools/commits/master) for the latest release.
 
+## [3.0.0-alpha.1] - 2026-12-16
+
+### Breaking
+
+- **PHP 8.3 is the minimum version.**
+  - **You'll notice:** Composer refuses to install on PHP 8.2.
+  - **Fix:** run PHP 8.3 or newer.
+  - **Why:** Laravel 13, which this release tracks, requires PHP 8.3.
+- **A closure passed to `Manager::extend()` now runs bound to the manager.**
+  - **You'll notice:** inside the closure, `$this` is the manager, not the class
+    that called `extend()`.
+  - **Fix:** pass the values the closure needs with `use ( ... )`, or make it a
+    `static` closure.
+  - **Why:** Laravel 13 binds custom driver closures to the manager so they can
+    call its protected methods.
+- **`league/commonmark`, `ramsey/uuid`, `symfony/uid` and `vlucas/phpdotenv`
+  are no longer installed with this package.** They are listed under
+  `suggest`.
+  - **You'll notice:** `Str::markdown()`, `Str::inlineMarkdown()` and the
+    `Stringable` versions fail with "Class ... not found" without
+    commonmark; `Str::uuid()`, `Str::uuid7()` and the `uuid()` data helper
+    without ramsey/uuid; `Str::ulid()` and the `ulid()` data helper without
+    symfony/uid. Without phpdotenv no `.env` file is loaded, and
+    `Env::getRepository()` and `Env::extend()` adapters are unavailable.
+  - **Fix:** `composer require` the libraries you use.
+  - **Why:** most themes and plugins use none of them, and each one adds code
+    that every scoped copy ships.
+
+### Added
+
+- `Hybrid\Tools\ConfigurationUrlParser` (with the `ParsesSqlServerConfigurationUrls` and
+  `CapsuleManagerTrait` traits) is new. It turns a `url` connection setting such as
+  `mysql://user:pass@host:3307/db` into driver, host, port and credentials.
+  hybrid-database uses it.
+- `Hybrid\Tools\Testing\Fakes\Fake` and the `MatchesProperties` trait. The
+  test fakes in hybrid-bus, hybrid-queue, hybrid-mail and
+  hybrid-notifications build on them.
+- `Hybrid\Tools\Queue\Concerns\ResolvesQueueRoutes`: the bus, queue,
+  broadcasting and notification dispatchers read a job's default connection and
+  queue through it. It needs hybrid-queue unless `queue.routes` is bound.
+- `Hybrid\Tools\Traits\Localizable::withLocale()` runs a callback in another
+  locale and switches back afterwards. Mailables and notifications use it.
+- `Hybrid\Tools\Js` turns PHP data into a JavaScript value you can print inside
+  an inline `<script>` tag. It escapes `<`, `>`, `&`, `'` and `"`, so the data
+  cannot close the tag. Use `Js::from( $data )`.
+- `Hybrid\Tools\EncodedHtmlString` is new. `e()` now encodes through it and
+  returns the same string as before.
+- `Hybrid\Tools\Pluralizer` is new. `Str::plural()` and `Str::singular()` use
+  it. It needs `doctrine/inflector`: run `composer require doctrine/inflector`.
+- new classes for code that ports Laravel 13 features: `BinaryCodec`,
+  `NamespacedItemResolver`, `UndefinedValue`, `Traits\ReadsClassAttributes` and
+  `Exceptions\MathException`
+- `Hybrid\Tools\Dumper\Dumper::register( string $basePath, string $compiledViewPath )`
+  makes `dump()` and `dd()` show the file and line of the call. It uses `CliDumper` when
+  `PHP_SAPI` is `cli` or `phpdbg`, and `HtmlDumper` otherwise. `HtmlDumper` also links the
+  line to the editor set in the `app.editor` config. It does nothing without
+  `symfony/var-dumper`. `symfony/console` is suggested, because `CliDumper` writes through it.
+
+### Changed
+
+- sync with https://github.com/laravel/framework/releases/tag/v13.45.0
+- `Env::get()`, `Env::getOrFail()` and the `env()` helper work without
+  phpdotenv: they read `$_SERVER`, then `$_ENV`, then `getenv()` when putenv is
+  enabled, and parse `true`, `false`, `empty`, `null` and quoted values as
+  before
+- add `RebindsCallbacksToSelf`, which `Manager` and `MultipleInstanceManager`
+  now use
+- `seconds()`, `minutes()`, `hours()` and `days()` keep the fraction of a
+  fractional value: `minutes( 1.5 )` is 90 seconds, not 60
+
+### Fixed
+
+- `Str::plural()` and `Str::singular()` failed with `Class "Hybrid\Tools\Pluralizer"
+  not found`, because the package did not include that class. It now does. Both
+  methods work once you run `composer require doctrine/inflector`.
+- `defer()` callbacks now run. Before, each call stored its callback in a new
+  collection and nothing ever ran them. They now run on the WordPress `shutdown`
+  hook, and one that throws is reported without stopping the rest
+- `Collection::remove()` called `this->forget()` without the `$`, a fatal error
+
+### Removed
+
+- remove `symfony/polyfill-php83`, which PHP 8.3, the minimum version, makes
+  redundant
+
 ## [2.0.6] - 2026-10-22
 
 ### Added

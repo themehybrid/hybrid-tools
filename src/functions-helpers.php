@@ -449,7 +449,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\e' ) ) {
             $value = $value->value;
         }
 
-        return htmlspecialchars( $value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $doubleEncode );
+        return ( new EncodedHtmlString( $value ?? '', $doubleEncode ) )->toHtml();
     }
 }
 
@@ -582,7 +582,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\optional' ) ) {
 
 if ( ! function_exists( __NAMESPACE__ . '\\preg_replace_array' ) ) {
     /**
-     * Replace a given pattern with each value in the array in sequentially.
+     * Replace a given pattern with each value in the array sequentially.
      *
      * @param string $pattern
      * @param array  $replacements
@@ -681,7 +681,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\tap' ) ) {
      * @param TValue                         $value
      * @param (callable(TValue): mixed)|null $callback
      *
-     * @return ($callback is null ? \Hybrid\Tools\HigherOrderTapProxy : TValue)
+     * @return ($callback is null ? \Hybrid\Tools\HigherOrderTapProxy<TValue> : TValue)
      */
     function tap( $value, $callback = null ) {
         if ( is_null( $callback ) ) {
@@ -895,7 +895,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\seconds' ) ) {
      * Get the current date / time plus the given number of seconds.
      */
     function seconds( int|float $seconds ): CarbonInterval {
-        return CarbonInterval::seconds( $seconds );
+        return CarbonInterval::make( $seconds, 'seconds' );
     }
 }
 
@@ -904,7 +904,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\minutes' ) ) {
      * Get the current date / time plus the given number of minutes.
      */
     function minutes( int|float $minutes ): CarbonInterval {
-        return CarbonInterval::minutes( $minutes );
+        return CarbonInterval::make( $minutes, 'minutes' );
     }
 }
 
@@ -913,7 +913,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\hours' ) ) {
      * Get the current date / time plus the given number of hours.
      */
     function hours( int|float $hours ): CarbonInterval {
-        return CarbonInterval::hours( $hours );
+        return CarbonInterval::make( $hours, 'hours' );
     }
 }
 
@@ -922,7 +922,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\days' ) ) {
      * Get the current date / time plus the given number of days.
      */
     function days( int|float $days ): CarbonInterval {
-        return CarbonInterval::days( $days );
+        return CarbonInterval::make( $days, 'days' );
     }
 }
 
@@ -964,6 +964,17 @@ if ( ! function_exists( __NAMESPACE__ . '\\defer' ) ) {
      * @return ($callback is null ? \Hybrid\Tools\Defer\DeferredCallbackCollection : \Hybrid\Tools\Defer\DeferredCallback)
      */
     function defer( ?callable $callback = null, ?string $name = null, bool $always = false ): DeferredCallback|DeferredCallbackCollection {
+        $app = app();
+
+        if ( ! $app->bound( DeferredCallbackCollection::class ) ) {
+            $app->instance( DeferredCallbackCollection::class, $collection = new DeferredCallbackCollection );
+
+            // Laravel runs these after the response from its kernel; WordPress's last hook is `shutdown`.
+            if ( function_exists( 'add_action' ) ) {
+                add_action( 'shutdown', static fn() => $collection->invoke() );
+            }
+        }
+
         if ( null === $callback ) {
             return app( DeferredCallbackCollection::class );
         }

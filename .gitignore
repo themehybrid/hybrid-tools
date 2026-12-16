@@ -4,3 +4,4 @@ composer.lock
 /qa/vendor
 /qa/.pest
 /qa/.phpunit.cache
+/qa/composer.local.*

@@ -81,6 +81,7 @@ use Carbon\Factory;
  * @method \Hybrid\Tools\Carbon yesterday($tz = null)
  */
 class DateFactory {
+
     /**
      * The default class that will be used for all created dates.
      */
@@ -89,7 +90,7 @@ class DateFactory {
     /**
      * The type (class) of dates that should be created.
      *
-     * @var string
+     * @var string|null
      */
     protected static $dateClass;
 
@@ -103,7 +104,7 @@ class DateFactory {
     /**
      * The Carbon factory that should be used when creating dates.
      *
-     * @var object
+     * @var object|null
      */
     protected static $factory;
 
@@ -145,8 +146,6 @@ class DateFactory {
 
     /**
      * Execute the given callable on each date creation.
-     *
-     * @param callable $callable
      *
      * @return void
      */
@@ -227,4 +226,5 @@ class DateFactory {
         // Otherwise, assume the configured class has a DateTime compatible constructor...
         return new $dateClass( $date->format( 'Y-m-d H:i:s.u' ), $date->getTimezone() );
     }
+
 }

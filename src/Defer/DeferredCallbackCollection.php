@@ -5,9 +5,12 @@ namespace Hybrid\Tools\Defer;
 use ArrayAccess;
 use Closure;
 use Countable;
+use Hybrid\Contracts\Debug\ExceptionHandler;
 use Hybrid\Tools\Collection;
+use function Hybrid\app;
 
 class DeferredCallbackCollection implements ArrayAccess, Countable {
+
     /**
      * All of the deferred callbacks.
      */
@@ -26,36 +29,43 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
      * Invoke the deferred callbacks.
      */
     public function invoke(): void {
-        $this->invokeWhen( fn() => true );
+        $this->invokeWhen( static fn() => true );
     }
 
     /**
      * Invoke the deferred callbacks if the given truth test evaluates to true.
-     *
-     * @param \Closure|null $when
      */
     public function invokeWhen( ?Closure $when = null ): void {
-        $when ??= fn() => true;
+        $when ??= static fn() => true;
 
         $this->forgetDuplicates();
 
         foreach ( $this->callbacks as $index => $callback ) {
             if ( $when( $callback ) ) {
-                rescue( $callback );
+                // Laravel's rescue() is not in Hybrid; one failing callback must not stop the rest.
+                try {
+                    $callback();
+                } catch ( \Throwable $e ) {
+                    if ( app()->bound( ExceptionHandler::class ) ) {
+                        app( ExceptionHandler::class )->report( $e );
+                    }
+                }
             }
 
             unset( $this->callbacks[ $index ] );
+        }
+
+        if ( ! empty( $this->callbacks ) ) {
+            $this->invokeWhen( $when );
         }
     }
 
     /**
      * Remove any deferred callbacks with the given name.
-     *
-     * @param string $name
      */
     public function forget( string $name ): void {
         $this->callbacks = ( new Collection( $this->callbacks ) )
-            ->reject( fn( $callback ) => $callback->name === $name )
+            ->reject( static fn( $callback ) => $callback->name === $name )
             ->values()
             ->all();
     }
@@ -68,7 +78,7 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
     protected function forgetDuplicates(): static {
         $this->callbacks = ( new Collection( $this->callbacks ) )
             ->reverse()
-            ->unique( fn( $c ) => $c->name )
+            ->unique( static fn( $c ) => $c->name )
             ->reverse()
             ->values()
             ->all();
@@ -78,8 +88,6 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
 
     /**
      * Determine if the collection has a callback with the given key.
-     *
-     * @param mixed $offset
      */
     public function offsetExists( mixed $offset ): bool {
         $this->forgetDuplicates();
@@ -89,8 +97,6 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
 
     /**
      * Get the callback with the given key.
-     *
-     * @param mixed $offset
      */
     public function offsetGet( mixed $offset ): mixed {
         $this->forgetDuplicates();
@@ -100,9 +106,6 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
 
     /**
      * Set the callback with the given key.
-     *
-     * @param mixed $offset
-     * @param mixed $value
      */
     public function offsetSet( mixed $offset, mixed $value ): void {
         if ( is_null( $offset ) ) {
@@ -114,8 +117,6 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
 
     /**
      * Remove the callback with the given key from the collection.
-     *
-     * @param mixed $offset
      */
     public function offsetUnset( mixed $offset ): void {
         $this->forgetDuplicates();
@@ -131,4 +132,5 @@ class DeferredCallbackCollection implements ArrayAccess, Countable {
 
         return count( $this->callbacks );
     }
+
 }

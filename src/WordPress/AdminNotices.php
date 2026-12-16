@@ -57,8 +57,8 @@ class AdminNotices {
      * Boot.
      */
     public function boot(): void {
-        add_action( 'admin_init', $this->handleDismiss( ... ) );
-        add_action( 'admin_notices', $this->render( ... ) );
+        add_action( 'admin_init', $this->handleDismiss( ...) );
+        add_action( 'admin_notices', $this->render( ...) );
     }
 
     /**

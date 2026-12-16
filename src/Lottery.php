@@ -2,9 +2,8 @@
 
 namespace Hybrid\Tools;
 
-use RuntimeException;
-
 class Lottery {
+
     /**
      * The number of expected wins.
      *
@@ -22,14 +21,14 @@ class Lottery {
     /**
      * The winning callback.
      *
-     * @var null|callable
+     * @var callable|null
      */
     protected $winner;
 
     /**
      * The losing callback.
      *
-     * @var null|callable
+     * @var callable|null
      */
     protected $loser;
 
@@ -45,14 +44,16 @@ class Lottery {
      *
      * @param int|float        $chances
      * @param int<1, max>|null $outOf
+     *
+     * @throws \RuntimeException
      */
     public function __construct( $chances, $outOf = null ) {
         if ( null === $outOf && is_float( $chances ) && 1 < $chances ) {
-            throw new RuntimeException( 'Float must not be greater than 1.' );
+            throw new \RuntimeException( 'Float must not be greater than 1.' );
         }
 
         if ( null !== $outOf && 1 > $outOf ) {
-            throw new RuntimeException( 'Lottery "out of" value must be greater than or equal to 1.' );
+            throw new \RuntimeException( 'Lottery "out of" value must be greater than or equal to 1.' );
         }
 
         $this->chances = $chances;
@@ -112,9 +113,9 @@ class Lottery {
     /**
      * Run the lottery.
      *
-     * @param null|int $times
+     * @param int|null $times
      *
-     * @return mixed
+     * @return ($times is null ? mixed : list<mixed>)
      */
     public function choose( $times = null ) {
         if ( null === $times ) {
@@ -139,8 +140,8 @@ class Lottery {
      */
     protected function runCallback( ...$args ) {
         return $this->wins()
-            ? ( $this->winner ?? fn() => true )( ...$args )
-            : ( $this->loser ?? fn() => false )( ...$args );
+            ? ( $this->winner ?? static fn() => true )( ...$args )
+            : ( $this->loser ?? static fn() => false )( ...$args );
     }
 
     /**
@@ -158,7 +159,7 @@ class Lottery {
      * @return callable
      */
     protected static function resultFactory() {
-        return static::$resultFactory ?? fn( $chances, $outOf ) => null === $outOf
+        return static::$resultFactory ?? static fn( $chances, $outOf ) => null === $outOf
             ? random_int( 0, PHP_INT_MAX ) / PHP_INT_MAX <= $chances
             : random_int( 1, $outOf ) <= $chances;
     }
@@ -171,7 +172,7 @@ class Lottery {
      * @return void
      */
     public static function alwaysWin( $callback = null ) {
-        self::setResultFactory( fn() => true );
+        self::setResultFactory( static fn() => true );
 
         if ( null === $callback ) {
             return;
@@ -183,14 +184,14 @@ class Lottery {
     }
 
     /**
-     * Force the lottery to always result in a lose.
+     * Force the lottery to always result in a loss.
      *
      * @param callable|null $callback
      *
      * @return void
      */
     public static function alwaysLose( $callback = null ) {
-        self::setResultFactory( fn() => false );
+        self::setResultFactory( static fn() => false );
 
         if ( null === $callback ) {
             return;
@@ -224,7 +225,7 @@ class Lottery {
     public static function forceResultWithSequence( $sequence, $whenMissing = null ) {
         $next = 0;
 
-        $whenMissing ??= function ( $chances, $outOf ) use ( &$next ) {
+        $whenMissing ??= static function ( $chances, $outOf ) use ( &$next ) {
             $factoryCache = static::$resultFactory;
 
             static::$resultFactory = null;
@@ -233,12 +234,12 @@ class Lottery {
 
             static::$resultFactory = $factoryCache;
 
-            $next++;
+            ++$next;
 
             return $result;
         };
 
-        static::setResultFactory( function ( $chances, $outOf ) use ( &$next, $sequence, $whenMissing ) {
+        static::setResultFactory( static function ( $chances, $outOf ) use ( &$next, $sequence, $whenMissing ) {
             if ( array_key_exists( $next, $sequence ) ) {
                 return $sequence[ $next++ ];
             }
@@ -275,4 +276,5 @@ class Lottery {
     public static function setResultFactory( $factory ) {
         self::$resultFactory = $factory;
     }
+
 }
